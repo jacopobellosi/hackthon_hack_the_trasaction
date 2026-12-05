@@ -42,18 +42,61 @@ def vies_check(vat: str) -> dict:
     return {**m, "source": "VIES (simulato)"}
 
 
+HOMOGLYPHS = [("rn", "m"), ("vv", "w"), ("0", "o"), ("1", "l"), ("3", "e"), ("5", "s"), ("4", "a"), ("-", "")]
+RISKY_TLDS = {"shop", "store", "top", "xyz", "online", "site", "buzz"}
+
+
+def _skeleton(name: str) -> str:
+    name = name.lower()
+    for a, b in HOMOGLYPHS:
+        name = name.replace(a, b)
+    return name
+
+
 def _lookalike(domain: str) -> str | None:
+    """Dominio sosia: stesso 'scheletro' di un marchio noto dopo aver normalizzato le lettere scambiate."""
     base = domain.split(".")[0]
     for brand in KYM["brands"]:
         if brand == domain:
             return None
         b = brand.split(".")[0]
-        if SequenceMatcher(None, base, b).ratio() > 0.85:
+        if _skeleton(base) == _skeleton(b) or SequenceMatcher(None, _skeleton(base), _skeleton(b)).ratio() > 0.9:
             return brand
     return None
 
 
-def verify_merchant(merchant_id: str) -> dict:
+def first_certificate_age(domain: str, fallback_created: str) -> tuple[int, str]:
+    """Eta' reale del sito: primo certificato HTTPS nei log pubblici (crt.sh). Fallback: dato dichiarato."""
+    if env("CRTSH_MODE", "mock") == "live":
+        try:
+            r = httpx.get("https://crt.sh/", params={"q": domain, "output": "json"}, timeout=10)
+            dates = [c["not_before"][:10] for c in r.json()]
+            if dates:
+                return (date.today() - date.fromisoformat(min(dates))).days, "crt.sh live"
+        except Exception as e:  # noqa: BLE001
+            print(f"[kym] crt.sh non raggiungibile: {e!r}")
+    return (date.today() - date.fromisoformat(fallback_created)).days, "log certificati (simulato)"
+
+
+def footer_vat(site_url: str) -> str | None:
+    """Legge la P.IVA dal footer del sito (obbligatoria in homepage in Italia). Testo = dato, mai istruzione."""
+    import re
+    try:
+        html = httpx.get(site_url, timeout=8).text
+    except Exception:  # noqa: BLE001
+        return None
+    m = re.search(r"(?:P\.?\s?IVA|Partita IVA)\s*:?\s*(?:IT)?\s*(\d{11})", html, re.I)
+    return ("IT" + m.group(1)) if m else None
+
+
+def manifest_published(site_url: str) -> bool:
+    try:
+        return httpx.get(site_url.rstrip("/") + "/.well-known/acp.json", timeout=5).status_code == 200
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def verify_merchant(merchant_id: str, offered_price: float | None = None, usual_price: float | None = None) -> dict:
     m = KYM["merchants"].get(merchant_id)
     checks: list[dict] = []
 
@@ -65,15 +108,28 @@ def verify_merchant(merchant_id: str) -> dict:
     else:
         v = vies_check(m["vat"])
         chk(v["valid"], "partita IVA", f"{m['vat']}: {'valida, ' + v['name'] if v['valid'] else 'NON valida'} ({v['source']})", 50)
-        age = (date.today() - date.fromisoformat(m["domain_created"])).days
-        chk(age > 90, "eta' del dominio", f"{m['domain']} registrato {age} giorni fa", 25)
+        site_url = f"{env('MERCHANT_URL', 'http://localhost:8001')}/site/{merchant_id}"
+        fv = footer_vat(site_url)
+        chk(fv == m["vat"], "P.IVA nel sito = P.IVA dichiarata",
+            f"footer: {fv}" if fv and fv == m["vat"] else
+            (f"footer {fv} diversa da {m['vat']}" if fv else "nessuna P.IVA in homepage (obbligatoria in Italia)"), 30)
+        age, src = first_certificate_age(m["domain"], m["domain_created"])
+        chk(age > 90, "eta' del sito", f"primo certificato HTTPS {age} giorni fa ({src})", 25)
         look = _lookalike(m["domain"])
         chk(look is None, "dominio originale", f"somiglia a {look} (possibile clone)" if look else "nessun marchio imitato", 40)
         vop = verify_payee(m["iban"], m["legal_name"])
         chk(vop["result"] == "match", "IBAN intestato al negozio",
             f"IBAN ...{m['iban'][-6:]} intestato a {vop['real_name'] or 'sconosciuto'}", 50)
-        chk(m["acp_key_published"], "chiave ACP sul dominio",
-            "firma del checkout legata al dominio" if m["acp_key_published"] else "nessuna chiave pubblicata: le risposte non sono attribuibili", 20)
+        pub = manifest_published(site_url)
+        chk(pub, "chiave ACP sul dominio",
+            "/.well-known/acp.json presente: checkout firmato legato al dominio" if pub
+            else "nessuna chiave pubblicata: le risposte non sono attribuibili", 20)
+        tld = m["domain"].rsplit(".", 1)[-1]
+        if tld in RISKY_TLDS:
+            chk(False, "estensione del dominio", f".{tld} e' molto usata dai siti truffa", 10)
+    if offered_price and usual_price and offered_price < 0.6 * usual_price:
+        chk(False, "troppo bello per essere vero",
+            f"{offered_price:.2f} EUR contro un prezzo abituale di {usual_price:.2f} EUR (-{(1 - offered_price / usual_price) * 100:.0f}%)", 25)
     rep = registry.merchant_score(merchant_id)
     if rep["score"] is None:
         chk(False, "reputazione", "nessun pagamento verificato nel registro aperto", 20)

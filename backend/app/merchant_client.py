@@ -13,6 +13,7 @@ from .config import ROOT, DATA
 
 REGISTRY = json.loads((DATA / "merchant_registry.json").read_text())
 AGENT_ID = "riordina-agent-001"
+from .config import MERCHANT_URL as MERCHANT_BASE  # noqa: E402
 
 
 class UntrustedMerchant(Exception):

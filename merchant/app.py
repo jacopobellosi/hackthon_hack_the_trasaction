@@ -125,6 +125,37 @@ class Scenario(BaseModel):
     scenario: str
 
 
+SITES = {
+    "torrefazione-aurora": {"title": "Torrefazione Aurora — dal 1962", "footer":
+        "Torrefazione Aurora Srl · Via dei Mille 12, Milano · P.IVA 01234560157 · REA MI-123456"},
+    "crocchette-felici": {"title": "Crocchette Felici", "footer":
+        "Crocchette Felici Srl · Bergamo · Partita IVA IT09876540963"},
+    "torrefazione-aur0ra": {"title": "Torrefazione Aurora OUTLET -60% SOLO OGGI", "footer":
+        "© Torrefazione Aurora · Tutti i diritti riservati · Spedizione gratuita"},
+}
+
+
+@app.get("/site/{merchant_id}")
+def site(merchant_id: str):
+    """Homepage del negozio (la legge italiana impone la P.IVA in homepage)."""
+    from fastapi.responses import HTMLResponse
+    s = SITES.get(merchant_id)
+    if not s:
+        raise HTTPException(404)
+    return HTMLResponse(f"<html><head><title>{s['title']}</title></head><body><h1>{s['title']}</h1>"
+                        f"<p>Caffe' tostato artigianale.</p><footer>{s['footer']}</footer></body></html>")
+
+
+@app.get("/site/{merchant_id}/.well-known/acp.json")
+def acp_manifest(merchant_id: str):
+    """Chiave pubblica ACP pubblicata sul dominio: lega il checkout firmato al dominio."""
+    if merchant_id not in KEYS or merchant_id == "torrefazione-aur0ra":
+        raise HTTPException(404)
+    pub = KEYS[merchant_id].public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    return {"merchant_id": merchant_id, "checkout_endpoint": f"/m/{merchant_id}", "public_key": pub}
+
+
 @app.post("/admin/scenario")
 def set_scenario(s: Scenario):
     if s.scenario not in {"normal", "price_up", "sold_out", "attack", "phantom_fee", "downgrade"}:

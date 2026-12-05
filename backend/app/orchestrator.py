@@ -114,7 +114,14 @@ def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, qu
                              "quantity": quantity, "user_request": user_request}, chat_id)["seq"]
     if _conv(chat_id)["state"] != "idle":
         return {"status": "busy", "message": "L'utente ha gia' un'autorizzazione in corso, riprova dopo."}
-    v = kym.verify_merchant(merchant_id)
+    usual = next((r["unit_price"] for r in history.receipts() if r["sku"] == sku), None)
+    offered = None
+    try:
+        import httpx as _h
+        offered = _h.get(f"{mc.MERCHANT_BASE}/m/{merchant_id}/products/{sku}", timeout=5).json()["payload"]["unit_price"]
+    except Exception:  # noqa: BLE001
+        pass
+    v = kym.verify_merchant(merchant_id, offered_price=offered, usual_price=usual)
     last_kym.clear(); last_kym.update(v)
     audit.record("policy", f"kym_identity_{v['decision']}", {"merchant_id": merchant_id, "agent_id": agent_id,
                  "risk": v["risk"], "failed": [c["label"] for c in v["checks"] if c["ok"] is False]}, chat_id)
