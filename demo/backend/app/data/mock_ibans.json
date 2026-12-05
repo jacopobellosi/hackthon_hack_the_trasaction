@@ -1,0 +1,35 @@
+{
+  "_comment": "SYNTHETIC test data for the Verification of Payee mock. IBANs are checksum-valid but use the fictional Italian ABI 99999 / fictional LT bank 99999: they do not belong to anyone.",
+  "accounts": [
+    {
+      "iban": "IT17T9999901600000000123456",
+      "holder_name": "UNIEURO S.P.A.",
+      "note": "Matches the VIES name of unieuro.it (demo: match)"
+    },
+    {
+      "iban": "IT35L9999901600000000777888",
+      "holder_name": "BOTTEGA VERDE S.R.L.",
+      "note": "Matches the VIES name of bottegaverde.it (demo: match)"
+    },
+    {
+      "iban": "IT78N9999901600000000999000",
+      "holder_name": "MEDIAMARKET RETAIL SRL",
+      "note": "Similar to MEDIAMARKET S.P.A. of mediaworld.it (demo: close match)"
+    },
+    {
+      "iban": "IT85Z9999901600000000654321",
+      "holder_name": "ESPOSITO GIUSEPPE",
+      "note": "Private person: does not match any merchant (demo: no match / scam)"
+    },
+    {
+      "iban": "IT51T9999901600000000246810",
+      "holder_name": "ROSSI MODA S.R.L.",
+      "note": "Fictional demo merchant"
+    },
+    {
+      "iban": "LT089999900000135790",
+      "holder_name": "QUICK TRADE UAB",
+      "note": "Foreign online account, unrelated holder (demo: no match, foreign IBAN)"
+    }
+  ]
+}

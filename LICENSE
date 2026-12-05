@@ -1,0 +1,34 @@
+KYM - Know Your Merchant
+Copyright (c) 2026 Jacopo Bellosi and the KYM team. All rights reserved.
+
+PROPRIETARY LICENSE
+
+This repository is published so that the Hack the Transaction 2026 jury and
+organisers can review the project. Publication does not grant any licence.
+
+1. No licence. No right is granted to use, copy, modify, merge, publish,
+   distribute, sublicense, sell, host, deploy or create derivative works of
+   this software, its source code, its documentation, its design or the
+   specifications it contains, in whole or in part, for any purpose, without
+   the prior written permission of the copyright holders.
+
+2. Viewing. You may view the contents of this repository on the platform
+   where the copyright holders published it, and you may run the software
+   locally for the sole purpose of evaluating it for Hack the Transaction
+   2026. Any other use requires prior written permission.
+
+3. No trademark rights. The names "KYM" and "Know Your Merchant" as used for
+   this project, and its logos, may not be used without prior written
+   permission.
+
+4. Third-party components. Open-source dependencies used by this project
+   remain under their own licences. This licence applies only to the
+   original work in this repository.
+
+5. No warranty. The software is provided "as is", without warranty of any
+   kind, express or implied. In no event shall the copyright holders be
+   liable for any claim, damages or other liability arising from the
+   software or its use.
+
+For permissions and commercial enquiries, contact the copyright holders
+through the repository owner's GitHub profile.

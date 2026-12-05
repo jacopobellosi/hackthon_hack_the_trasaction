@@ -1,0 +1,36 @@
+[project]
+name = "kym-backend"
+version = "0.1.0"
+description = "KYM - Know Your Merchant: merchant reputation scanner (Hack The Transaction 2026)"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sse-starlette>=2.1",
+    "httpx>=0.27",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.3",
+    "tldextract>=5.1",
+    "rapidfuzz>=3.10",
+    "python-stdnum>=1.20",
+    "schwifty>=2024.11",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "respx>=0.21",
+    "ruff>=0.8",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"

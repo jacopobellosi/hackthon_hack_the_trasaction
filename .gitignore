@@ -1,7 +1,20 @@
+# Secrets and local environments: never commit
 .env
+.env.*
+!.env.example
+
+# Python
+.venv/
 __pycache__/
 *.pyc
-.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Prototype runtime data
 data/audit_log.jsonl
 data/merchant_keys/
-node_modules/
