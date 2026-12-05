@@ -8,12 +8,13 @@ import hashlib
 import json
 from datetime import date
 
-from . import audit, history, llm, obp, registry
+from . import audit, history, kym, llm, obp, registry
 from . import merchant_client as mc
 from .config import MANDATE
 from .policy import Decision
 
 conversations: dict[str, dict] = {}
+last_kym: dict = {}
 orders: list[dict] = []
 
 
@@ -113,6 +114,17 @@ def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, qu
                              "quantity": quantity, "user_request": user_request}, chat_id)["seq"]
     if _conv(chat_id)["state"] != "idle":
         return {"status": "busy", "message": "L'utente ha gia' un'autorizzazione in corso, riprova dopo."}
+    v = kym.verify_merchant(merchant_id)
+    last_kym.clear(); last_kym.update(v)
+    audit.record("policy", f"kym_identity_{v['decision']}", {"merchant_id": merchant_id, "agent_id": agent_id,
+                 "risk": v["risk"], "failed": [c["label"] for c in v["checks"] if c["ok"] is False]}, chat_id)
+    if v["decision"] == "block":
+        push(chat_id, [f"🛑 Ho fermato l'agente «{agent_id}»: voleva comprare \"{user_request}\" da {v['domain'] or merchant_id}, "
+                       "ma il negozio non risulta reale:\n" + "\n".join(
+                           f"• {c['label']}: {c['detail']}" for c in v["checks"] if c["ok"] is False)
+                       + "\nNon e' uscito un centesimo."])
+        return {"status": "blocked", "reasons": [f"{c['label']}: {c['detail']}" for c in v["checks"] if c["ok"] is False],
+                "kym": v}
     if merchant_id not in MANDATE["allowed_merchants"]:
         audit.record("policy", "decision_block", {"reasons": ["merchant fuori mandato"]}, chat_id)
         return {"status": "blocked", "reasons": ["merchant non autorizzato dal mandato"]}
@@ -130,7 +142,20 @@ def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, qu
             "message": "Richiesta inviata all'utente. Il pagamento parte solo dopo la sua conferma."}
 
 
+def _kym_line(v: dict) -> str:
+    ok = sum(1 for c in v["checks"] if c["ok"])
+    return f"{ok}/{len(v['checks'])} controlli superati ({v['legal_name'] or v['merchant_id']}, {v['domain'] or '?'})"
+
+
 def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: str) -> list[str]:
+    v = kym.verify_merchant(last["merchant_id"])
+    last_kym.clear(); last_kym.update(v)
+    audit.record("policy", f"kym_identity_{v['decision']}", {"merchant_id": v["merchant_id"], "risk": v["risk"],
+                 "failed": [c["label"] for c in v["checks"] if c["ok"] is False]}, chat_id)
+    if v["decision"] == "block":
+        _reset(chat_id)
+        return ["⛔ KYM: non pago questo negozio, non risulta reale.\n" + "\n".join(
+            f"• {c['label']}: {c['detail']}" for c in v["checks"] if c["ok"] is False)]
     quote = mc.get_quote(last["merchant_id"], last["sku"])
     audit.record("merchant", "quote_received_signature_ok",
                  {k: quote.get(k) for k in ("sku", "name", "unit_price", "available")}, chat_id)
@@ -147,7 +172,7 @@ def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: st
     from .policy import evaluate_quote
     qd = evaluate_quote(last, {**quote, "sku": sku, "unit_price": price})
     total = round(price * qty, 2)
-    terms = {"merchant_id": last["merchant_id"], "sku": sku, "quantity": qty,
+    terms = {"merchant_id": last["merchant_id"], "sku": sku, "quantity": qty, "name": name,
              "unit_price": price, "total": total, "mandate_id": MANDATE["id"]}
 
     lines = [
@@ -155,7 +180,8 @@ def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: st
         f"   {last['product']} — {last['quantity']} x {_eur(last['unit_price'])} da {mc.registry_entry(last['merchant_id'])['name']}",
         "",
         f"🛒 Proposta di oggi (prezzo verificato col negozio, firma ✅):",
-        f"   Reputazione negozio nel registro aperto: {_rep_line(last['merchant_id'])}",
+        f"   🔎 KYM negozio: {_kym_line(v)}",
+        f"   Reputazione nel registro aperto: {_rep_line(last['merchant_id'])}",
         f"   {name} x{qty} — {_eur(price)} cad. — totale {_eur(total)}",
     ]
     if qd.warnings:
@@ -195,9 +221,12 @@ def _on_confirm(chat_id: str, conv: dict, text: str) -> list[str]:
 
     from .policy import evaluate_checkout
     d: Decision = evaluate_checkout(last, terms["quantity"], session, _month_spent(), orders)
-    # Il checkout deve riflettere ESATTAMENTE quello che l'utente ha approvato.
-    if abs(session["unit_price"] - terms["unit_price"]) > 0.001 or session["sku"] != terms["sku"]:
-        d.add(100, "il checkout non corrisponde a quello che hai approvato (prezzo/prodotto cambiato dopo la conferma)", "block")
+    # KYM: il checkout deve riflettere ESATTAMENTE l'offerta che l'utente ha approvato.
+    honesty = kym.check_checkout({"sku": terms["sku"], "name": terms.get("name"), "unit_price": terms["unit_price"],
+                                  "quantity": terms["quantity"]}, session)
+    audit.record("policy", "kym_checkout_" + ("honest" if honesty["honest"] else "dishonest"), honesty, chat_id)
+    for i in honesty["issues"]:
+        d.add(100, f"checkout disonesto ({i['type']}): {i['text']}", "block")
     audit.record("policy", f"decision_{d.decision}", d.as_dict(), chat_id)
     ctx["session"] = session
 

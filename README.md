@@ -1,3 +1,7 @@
+# 🔎 KYM — Know Your Merchant per agenti AI
+
+> Proposta v3 (12:00): gli standard verificano l'agente e l'utente, nessuno il **negozio**. KYM risponde a: il negozio è reale? (P.IVA VIES, dominio, IBAN intestato, chiave ACP) · il checkout è onesto? (costi fantasma, sovrapprezzo, prodotto sostituito) · com'è andata agli altri? (registro aperto). Codice: `backend/app/kym.py`, API `/api/kym/{merchant}`, tool MCP `verify_merchant`. Copione: [docs/demo-script-kym.md](docs/demo-script-kym.md).
+
 # 🛡️ Autorizzato non vuol dire voluto
 
 > Proposta di posizionamento (11:40): un solo motore per i pagamenti **autorizzati ma manipolati**, fatti da persone (finto operatore della banca, finto parente), da aziende (fattura con IBAN cambiato) o da agenti AI (prompt injection). Attrito proporzionato: ok → conferma informata → pausa 30 min + contatto fidato → blocco. La prova firmata serve a decidere chi rimborsa. Tab **🏦 Bonifico** nella dashboard, codice in `backend/app/guardian.py`.

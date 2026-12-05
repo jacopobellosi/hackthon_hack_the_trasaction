@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from fastapi import HTTPException
 
-from . import audit, evidence, guardian, history, obp, orchestrator, registry
+from . import audit, evidence, guardian, history, kym, obp, orchestrator, registry
 from .config import MANDATE, MERCHANT_URL, OBP_MODE, ROOT, ANTHROPIC_API_KEY
 
 app = FastAPI(title="Riordina — agente di acquisto con mandato")
@@ -157,6 +157,20 @@ def cancel_transfer(tid: str):
 @app.post("/api/transfers/{tid}/dispute")
 def dispute_transfer(tid: str):
     return guardian.dispute(tid)
+
+
+# --- KYM: Know Your Merchant ------------------------------------------------------------
+
+@app.get("/api/kym/{merchant_id}")
+def kym_verify(merchant_id: str, attest: bool = False):
+    r = kym.verify_merchant(merchant_id)
+    orchestrator.last_kym.clear(); orchestrator.last_kym.update(r)
+    return kym.attestation(r) if attest else r
+
+
+@app.get("/api/kym-last")
+def kym_last():
+    return orchestrator.last_kym
 
 
 # --- Registro aperto (API pubblica in lettura) -------------------------------------------

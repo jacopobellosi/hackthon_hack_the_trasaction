@@ -60,6 +60,14 @@ def get_authorization_proof(order_id: str) -> dict:
 
 
 @mcp.tool()
+def verify_merchant(merchant_id: str) -> dict:
+    """KYM: il negozio e' reale? Controlla partita IVA (VIES), dominio (eta', imitazioni di marchi),
+    IBAN intestato al negozio, chiave ACP e reputazione. Ritorna proceed / ask_user / block con
+    un'attestazione firmata. Chiamalo PRIMA di proporre un negozio all'utente."""
+    return httpx.get(f"{API}/api/kym/{merchant_id}", params={"attest": True}, timeout=15).json()
+
+
+@mcp.tool()
 def get_merchant_reputation(merchant_id: str) -> dict:
     """Reputazione di un negozio nel registro aperto, calcolata solo da pagamenti verificati.
     Usala per scegliere dove comprare: evita negozi 'rischioso' o senza storico."""

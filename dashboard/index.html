@@ -13,14 +13,17 @@
 </head>
 <body class="bg-slate-100 text-slate-800 h-screen flex flex-col">
 <header class="bg-slate-900 text-white px-6 py-3 flex items-center gap-4">
-  <div class="text-xl font-bold">🛡️ Riordina</div>
-  <div class="text-slate-400 text-sm">Autorizzato non vuol dire voluto.</div>
+  <div class="text-xl font-bold">🔎 KYM</div>
+  <div class="text-slate-400 text-sm">Know Your Merchant: gli agenti pagano solo negozi reali e checkout onesti.</div>
   <div class="ml-auto flex items-center gap-2 text-sm">
     <span class="text-slate-400">Scenario negozio:</span>
     <button data-sc="normal" class="sc px-3 py-1 rounded bg-slate-700">Normale</button>
     <button data-sc="price_up" class="sc px-3 py-1 rounded bg-slate-700">Prezzo +30%</button>
     <button data-sc="sold_out" class="sc px-3 py-1 rounded bg-slate-700">Esaurito</button>
+    <button data-sc="phantom_fee" class="sc px-3 py-1 rounded bg-slate-700">💸 Costo fantasma</button>
+    <button data-sc="downgrade" class="sc px-3 py-1 rounded bg-slate-700">🔄 Prodotto sostituito</button>
     <button data-sc="attack" class="sc px-3 py-1 rounded bg-slate-700">🦹 Attacco</button>
+    <button id="clone" class="px-3 py-1 rounded bg-rose-700">🎭 Agente trova un negozio clone</button>
     <button id="ext" class="px-3 py-1 rounded bg-indigo-600">🤖 Agente esterno (MCP)</button>
     <button id="tamper" class="px-3 py-1 rounded bg-rose-700">✂️ Manometti registro</button>
     <button id="reset" class="px-3 py-1 rounded bg-slate-600">Reset</button>
@@ -65,6 +68,10 @@
       <div class="font-semibold mb-2">🏦 App della banca</div>
       <div id="bank" class="text-sm text-slate-500">Nessuna richiesta di verifica.</div>
       <div id="contact" class="mt-2"></div>
+    </div>
+    <div class="bg-white rounded-2xl shadow p-4 text-sm">
+      <div class="font-semibold mb-2">🔎 KYM — il negozio è reale?</div>
+      <div id="kym" class="text-slate-500">Nessuna verifica ancora.</div>
     </div>
     <div class="bg-white rounded-2xl shadow p-4 text-sm">
       <div class="font-semibold mb-2">🌐 Registro aperto (negozi e IBAN)</div>
@@ -213,6 +220,15 @@ document.getElementById('ext').onclick = async () => {
   bubble('[API agente esterno] → ' + j.status + (j.reasons ? ': ' + j.reasons.join('; ') : ''), false);
   refresh();
 };
+document.getElementById('clone').onclick = async () => {
+  tab('ag');
+  const r = await fetch('/api/v1/authorize', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({agent_id: 'chatgpt-shopping', merchant_id: 'torrefazione-aur0ra', sku: 'AUR-ORO-1KG',
+      quantity: 1, user_request: 'il mio caffè Aurora, ma trovami il prezzo più basso'})});
+  const j = await r.json();
+  bubble('[API agente esterno] → ' + j.status, false);
+  refresh();
+};
 document.getElementById('tamper').onclick = async () => {
   await fetch('/api/demo/tamper', {method: 'POST'}); refresh();
 };
@@ -262,6 +278,15 @@ async function refresh() {
       <div class="text-xs text-slate-400">${o.initiated_by || ''}</div>
       <button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
       <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div>`).join('') : 'Nessun ordine.';
+  const k = await (await fetch('/api/kym-last')).json();
+  if (k.merchant_id) {
+    const dcol = {proceed: 'bg-emerald-100 text-emerald-800', ask_user: 'bg-amber-100 text-amber-800', block: 'bg-rose-200 text-rose-900'}[k.decision];
+    const dlab = {proceed: '✅ procedi', ask_user: '⚠️ chiedi all\'utente', block: '⛔ blocca'}[k.decision];
+    $('kym').innerHTML = `<div class="flex items-center mb-1"><b>${k.legal_name || k.merchant_id}</b>
+      <span class="ml-auto text-xs px-2 rounded ${dcol}">${dlab}</span></div>
+      <div class="text-xs text-slate-400 mb-1 font-mono">${k.domain || ''}</div>
+      ${k.checks.map(c => `<div class="text-xs">${c.ok ? '✅' : '❌'} <b>${c.label}</b>: ${c.detail}</div>`).join('')}`;
+  }
   const reg = await (await fetch('/api/registry')).json();
   const col = (st) => ({affidabile: 'text-emerald-700', consolidato: 'text-emerald-700', attenzione: 'text-amber-700',
     rischioso: 'text-rose-700', segnalato: 'text-rose-700'}[st] || 'text-slate-500');

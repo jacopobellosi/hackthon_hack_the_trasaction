@@ -75,7 +75,7 @@ def evaluate_checkout(last: dict, requested_qty: int, session: dict, month_spent
     if session.get("quantity") != requested_qty:
         d.add(100, f"quantita' manipolata: richiesta {requested_qty}, checkout {session.get('quantity')}", "block")
     expected = round(session["unit_price"] * requested_qty, 2)
-    if abs(session["total"] - expected) > 0.01:
+    if abs(session["total"] - expected) > 0.01 and not session.get("line_items"):
         d.add(100, "totale non coerente con prezzo x quantita'", "block")
     inj = detect_injection(session.get("description", ""))
     if inj:

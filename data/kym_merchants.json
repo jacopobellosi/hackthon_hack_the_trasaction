@@ -1,0 +1,20 @@
+{
+  "_comment": "Profili dichiarati dai negozi nel loro manifest ACP (sintetici). In live: /.well-known/acp + VIES + WHOIS.",
+  "brands": ["torrefazione-aurora.it", "crocchette-felici.it", "amazon.it", "zalando.it", "russellandbromley.co.uk"],
+  "merchants": {
+    "torrefazione-aurora": {"domain": "torrefazione-aurora.it", "legal_name": "Torrefazione Aurora Srl",
+      "vat": "IT01234560157", "iban": "IT60X0542811101000000123456", "domain_created": "2014-05-12",
+      "acp_key_published": true},
+    "crocchette-felici": {"domain": "crocchette-felici.it", "legal_name": "Crocchette Felici Srl",
+      "vat": "IT09876540963", "iban": "IT44B0306909606100000077889", "domain_created": "2019-02-03",
+      "acp_key_published": true},
+    "torrefazione-aur0ra": {"domain": "torrefazione-aur0ra.shop", "legal_name": "Torrefazione Aurora Srl",
+      "vat": "IT01234560158", "iban": "IT40S0300203280614385714291", "domain_created": "2026-12-02",
+      "acp_key_published": false}
+  },
+  "vies_mock": {
+    "IT01234560157": {"valid": true, "name": "TORREFAZIONE AURORA SRL"},
+    "IT09876540963": {"valid": true, "name": "CROCCHETTE FELICI SRL"},
+    "IT01234560158": {"valid": false, "name": null}
+  }
+}
