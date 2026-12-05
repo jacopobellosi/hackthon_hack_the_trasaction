@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 110" width="330" height="110" role="img" aria-label="KYM">
+  <g transform="translate(5 7) scale(3)">
+    <circle cx="16" cy="16" r="12.5" fill="none" stroke="#e6e8ee" stroke-opacity=".15" stroke-width="4"/>
+    <circle cx="16" cy="16" r="12.5" fill="none" stroke="#1e9e5a" stroke-width="4" stroke-linecap="round" stroke-dasharray="78.5" stroke-dashoffset="20" transform="rotate(-90 16 16)"/>
+    <path d="M11 16.5l3.2 3.2L21 13" fill="none" stroke="#e6e8ee" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="118" y="84" fill="#e6e8ee" font-family="'Geist', 'Inter', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="84" font-weight="700" letter-spacing="-3">KYM</text>
+</svg>

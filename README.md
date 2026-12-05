@@ -1,137 +1,130 @@
-# KYM · Know Your Merchant
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="KYM" width="300">
+  </picture>
+</p>
+
+<p align="center">
+  <b>Know Your Merchant</b> · agents shop and pay for us, KYM checks who gets the money
+</p>
+
+<p align="center">
+  <a href="#-the-problem">The problem</a> ·
+  <a href="#-how-kym-works">How KYM works</a> ·
+  <a href="#-the-demo">The demo</a> ·
+  <a href="#-run-it">Run it</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/React-19-1e9e5a?labelColor=3a3f4b&logo=react&logoColor=white" alt="React">
+  <img src="https://img.shields.io/badge/TypeScript-strict-1e9e5a?labelColor=3a3f4b&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Vite-8-1e9e5a?labelColor=3a3f4b&logo=vite&logoColor=white" alt="Vite">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-1e9e5a?labelColor=3a3f4b&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
+  <img src="https://img.shields.io/badge/Python-3.13-1e9e5a?labelColor=3a3f4b&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/FastAPI-SSE-1e9e5a?labelColor=3a3f4b&logo=fastapi&logoColor=white" alt="FastAPI">
+  <br>
+  <img src="https://img.shields.io/badge/OpenRouter-free_models-1e9e5a?labelColor=3a3f4b&logo=openrouter&logoColor=white" alt="OpenRouter">
+  <img src="https://img.shields.io/badge/Tavily-web_search-1e9e5a?labelColor=3a3f4b" alt="Tavily">
+  <img src="https://img.shields.io/badge/Open_Bank_Project-sandbox-1e9e5a?labelColor=3a3f4b" alt="Open Bank Project">
+  <img src="https://img.shields.io/badge/ACP-merchant__attestation-1e9e5a?labelColor=3a3f4b" alt="ACP merchant_attestation">
+</p>
+
+---
 
 **AI agents are starting to shop and pay for us. Every agent-payment protocol checks the buyer's side. Nobody checks the merchant. KYM does.**
 
-Built at Hack the Transaction 2026 (Milan, 5 December 2026). Sandbox and test data only.
+Paste a shop's address and KYM runs 14 checks, deterministic and agentic, streams each result as it lands and grades the merchant from 0 to 100: <img src="https://img.shields.io/badge/-trusted-1e9e5a" alt="trusted" valign="middle"> <img src="https://img.shields.io/badge/-caution-e08a1e" alt="caution" valign="middle"> <img src="https://img.shields.io/badge/-risky-d1403a" alt="risky" valign="middle">
 
-## The problem
+Built at **Hack the Transaction** in Milan on 5 December 2026. Sandbox and test data only.
+
+## 🎯 The problem
 
 A person notices when an online shop feels wrong. An agent sees a product, a price and a pay button.
 
-The protocols agents use today each solve a real problem, but all of them verify the agent, the buyer's consent or the payment credential:
+Today's agent-payment protocols each verify something real, but never the merchant:
 
 | Protocol | What it verifies |
 |---|---|
-| ACP (Agentic Commerce Protocol) | The order and the payment credential |
-| UCP (Universal Commerce Protocol) | What each side is able to do |
-| AP2 (Agent Payments Protocol) | That the buyer authorised the purchase |
+| ACP · Agentic Commerce Protocol | The order and the payment credential |
+| UCP · Universal Commerce Protocol | What each side is able to do |
+| AP2 · Agent Payments Protocol | That the buyer authorised the purchase |
 | Visa Intelligent Commerce, Trusted Agent Protocol | The agent, to the merchant |
 | Mastercard Agent Pay | The agent and the buyer's consent |
 | x402 | That the payment was made |
 
 None of them tells the agent whether the merchant deserves the money.
 
-## The solution
+## 🔐 How KYM works
 
-KYM gives the agent a grade for the merchant, with the reasons in plain words, before it answers the buyer and again before money moves.
+KYM grades the merchant, with the reasons in plain words, before the agent answers the buyer and again before money moves.
 
-- **Score 0 to 100.** 80 and above is *Trusted*, 50 to 79 is *Caution*, below 50 is *Risky*.
-- **Decision.** Trusted: proceed. Caution: the agent must ask the buyer. Risky: block.
-- **Critical findings cap the score**, whatever else looks good: on a blocklist (max 10), lookalike of a known brand (max 20), IBAN holder is not the company (max 25), VAT number invalid (max 30).
+| Grade | Score | The agent |
+|---|---|---|
+| <img src="https://img.shields.io/badge/-trusted-1e9e5a" alt="trusted"> | 80–100 | proceeds |
+| <img src="https://img.shields.io/badge/-caution-e08a1e" alt="caution"> | 50–79 | asks the buyer |
+| <img src="https://img.shields.io/badge/-risky-d1403a" alt="risky"> | 0–49 | blocks the payment |
 
-### Two tiers
+**Critical findings cap the score**, however good the rest looks: blocklisted (max 10), lookalike of a known brand (max 20), IBAN not held by the company (max 25), invalid VAT number (max 30).
 
-| | Tier 1: public signals | Tier 2: provider signals |
+**Two tiers of signals**
+
+| | Tier 1 · public signals | Tier 2 · provider signals |
 |---|---|---|
 | Runs | Anywhere, for any shop | Inside a payment provider such as Stripe |
-| Sees | What the merchant shows the world today | What the merchant does over time, next to its competitors |
-| Signals | Domain age, lookalike names, VAT number and VIES, Verification of Payee, HTTPS, blocklists, reviews, return policy, payment methods, legal pages | Price history per product, landed price against the market for the same GTIN, refunds and disputes, payout account changes, order velocity |
-| Status | **Working in this repository** | Designed and shown with simulated data |
+| Sees | What the merchant shows today | What the merchant does over time |
+| Signals | Domain age, lookalike names, VAT number on VIES, Verification of Payee, HTTPS, blocklists, reviews, return policy, payment methods, legal pages | Price history, price against the market for the same product, refunds and disputes, payout account changes, order velocity |
+| Status | ✅ Working | 🧪 Designed, shown with simulated data |
 
-Tier 2 is what catches the hardest case: a shop that looks legitimate for months, then cuts its prices overnight and changes its bank account before disappearing. A website scan has no memory. The provider that processes the payments does.
+Tier 2 catches the hardest case: a shop that looks legitimate for months, then cuts its prices overnight and changes its bank account before disappearing. A website scan has no memory; the provider processing the payments does.
 
-### Three integration points
+**Three integration points**
 
-1. **Screen**: before the agent answers the buyer, it asks KYM about every merchant it found.
-2. **Attest**: the grade travels inside the ACP checkout session as a signed `merchant_attestation`, so a merchant cannot write its own grade.
-3. **Evaluate**: when the agent pays, the provider re-checks the exact basket and allows the payment, asks the buyer or blocks it.
+1. **Screen.** Before answering the buyer, the agent asks KYM about every merchant it found.
+2. **Attest.** The grade travels inside the ACP checkout session as a signed `merchant_attestation`, so no merchant can write its own grade.
+3. **Evaluate.** When the agent pays, the provider re-checks the exact basket and allows, escalates or blocks.
 
-KYM does not replace onboarding checks (KYB). KYB verifies who a merchant is on day one. KYM watches what it does afterwards, and makes the answer readable by the buyer's agent.
+KYB verifies who a merchant is on day one. KYM watches what it does afterwards, in a form the buyer's agent can read.
 
-## What is in the demo
+## 💻 The demo
 
-| Page | Address | What it shows | Data |
-|---|---|---|---|
-| Check a merchant | `/` | Paste a shop URL and get the score, with 14 checks streaming in | Real checks, live |
-| For platforms | `/#/platforms` | How a payment provider runs KYM: tiers, integration points, contracts | Explanation |
-| Agent use cases | `/#/agents` | Five purchases with the agent's answer, and every flag with examples | Fictional |
-| Live console | `/#/live` | A provider console with agent payments evaluated one by one | Simulated |
+| Page | What it shows |
+|---|---|
+| **Check a merchant** · `/` | Paste a shop URL and watch 14 live checks build the score |
+| **For platforms** · `/#/platforms` | How a payment provider runs KYM: tiers, integration points, contracts |
+| **Agent use cases** · `/#/agents` | Five purchases with the agent's answer and every flag explained (fictional) |
+| **Live console** · `/#/live` | A provider console evaluating agent payments one by one (simulated) |
 
-There is also an API for agents, with no key and nothing to install:
+Agents get the same verdict over plain HTTP, with no key and nothing to install:
 
 ```
-GET /agent?url=<merchant>          Markdown report
+GET /agent?url=<merchant>            Markdown report
 GET /agent?url=<merchant>&format=json
-GET /llms.txt                      instructions for agents
+GET /llms.txt                        instructions for agents
 ```
 
-Everything labelled "proposed" on the pages is the contract we are putting forward, not an existing provider API.
+## 🚀 Run it
 
-## Run it on Windows
+Requires [uv](https://docs.astral.sh/uv/), Node 24 and pnpm.
 
-You need Python 3.12 or newer and Node 24. Open two PowerShell windows.
-
-**Terminal 1, backend (port 8000)**
-
-```powershell
-cd demo\backend
-python -m pip install uv
-python -m uv run uvicorn app.main:app --port 8000
+```bash
+cd demo/backend && cp .env.example .env && uv run uvicorn app.main:app --port 8000
 ```
 
-`uv` downloads the right Python version and the dependencies on first run. The backend is ready when it prints `Uvicorn running on http://127.0.0.1:8000`.
-
-**Terminal 2, site (port 5173)**
-
-```powershell
-cd demo\frontend
-npx.cmd --yes pnpm install
-npx.cmd --yes pnpm dev
+```bash
+cd demo/frontend && pnpm install && pnpm dev
 ```
 
-Use `npx.cmd`, because PowerShell blocks `npx` by default. Then open <http://localhost:5173>.
+Open <http://localhost:5173>, or <http://localhost:5173/?mock=1> to replay scans without the backend. On Windows PowerShell use `python -m uv` and `npx.cmd pnpm`.
 
-On macOS and Linux the commands are the same with `uv` and `pnpm` called directly.
+Every key in `.env` is optional: a check without its key reports *skipped*. Use **test or sandbox credentials only**.
 
-### Keys
-
-Every key is optional. A check without its key reports "skipped".
-
-```powershell
-cd demo\backend
-copy .env.example .env
-```
-
-Fill in `.env` with **test or sandbox credentials only**. The file is ignored by Git and must never be committed.
-
-### Without the backend
-
-Open <http://localhost:5173/?mock=1>. Scans are replayed from local fixtures. The three explanatory pages never need the backend.
-
-## Repository layout
-
-```
-demo/
-  backend/     FastAPI. One file per check in app/checks, scoring in app/core, agent API in app/agent.py
-  frontend/    React, Vite, TypeScript, Tailwind. Pages in src/pages
-backend/ merchant/ dashboard/ spec/ docs/     the earlier prototype (see below)
-```
-
-Tests: `python -m uv run pytest` in `demo/backend`, `npx.cmd pnpm typecheck` in `demo/frontend`.
-
-## Earlier prototype (same repository)
-
-Before the site, we built an end-to-end prototype of the agent side: an agent that buys over ACP from a mock merchant, verifies a signed `merchant_attestation`, and keeps a tamper-evident audit log. It lives in `backend/`, `merchant/` and `dashboard/`, with the ACP extension proposal in `spec/kym-extension/`. See [docs/README-prototype.md](docs/README-prototype.md) and [docs/guida-test.md](docs/guida-test.md).
-
-## Limits
+## ⚠️ Limits
 
 - A score is a signal, not a verdict or a guarantee.
-- Tier 2 covers only the provider's own merchants. Any other shop gets tier 1.
-- Tier 2 in this repository is a design with simulated data. It needs a provider's real records to run.
-- All merchants, prices and scores on the "Agent use cases" and "Live console" pages are fictional.
+- Tier 2 covers only the provider's own merchants and runs here on simulated data.
+- Merchants, prices and scores on the *Agent use cases* and *Live console* pages are fictional.
 
-## Licence
+---
 
-Copyright (c) 2026 Jacopo Bellosi and the KYM team. **All rights reserved.**
-
-This repository is public so that the Hack the Transaction 2026 jury can review it. It is not open source. No permission is granted to use, copy, modify or distribute any part of it without prior written consent. See [LICENSE](LICENSE).
+<sub>© 2026 Jacopo Bellosi and the KYM team. All rights reserved. Public only for review by the Hack the Transaction 2026 jury; not open source. See [LICENSE](LICENSE).</sub>
