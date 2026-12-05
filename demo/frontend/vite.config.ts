@@ -14,6 +14,10 @@ export default defineConfig({
     proxy: {
       // SSE-friendly: the backend streams /api/scan, the proxy must not buffer it.
       '/api': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true },
+      // Agent API + discovery files (backend app/agent.py). xfwd: llms.txt links use this host.
+      '/agent': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true, xfwd: true },
+      '/robots.txt': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true, xfwd: true },
+      '/llms.txt': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true, xfwd: true },
     },
   },
 })

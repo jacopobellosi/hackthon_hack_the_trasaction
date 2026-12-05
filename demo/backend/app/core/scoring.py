@@ -2,12 +2,17 @@
 
 Formula is specified in docs/ARCHITECTURE.md ("Scoring"):
 
-    overall = round( Σ(score_i · weight_i) / Σ(weight_i) )   over checks with score != None
-    overall = min(overall, min(cap_i))                         over checks with cap != None
+    eff_i   = weight_i · (1 + RISK_FACTOR · ((100 − score_i) / 100)²)   risk-weighted
+    overall = round( Σ(score_i · eff_i) / Σ(eff_i) )   over checks with score != None
+    overall = min(overall, min(cap_i))                 over checks with cap != None
+
+A bad result gets up to (1 + RISK_FACTOR)× its weight, so one terrible check pulls
+the score down much more than in a plain average while mild warnings barely move it.
     grade   = "trusted" if overall >= 80 else "caution" if overall >= 50 else "risky"
 
 No score at all -> overall None, grade "unknown". Category scores are the same
-weighted average restricted to one category (caps are not applied to them).
+risk-weighted average restricted to one category (caps are not applied to them).
+Coverage uses the plain weights.
 ``round`` is half-up (84.5 -> 85), not Python's banker's rounding.
 
 Coverage = Σ weight(checks with a score) / Σ weight(all checks except
@@ -65,6 +70,20 @@ def weighted_average(pairs: Iterable[tuple[int, float]]) -> int | None:
     return _round_half_up(total / weights)
 
 
+RISK_FACTOR = 6.0
+
+
+def risk_weight(score: int, weight: float) -> float:
+    """weight × (1 + RISK_FACTOR·((100−score)/100)²): ×1 at 100, ×2.5 at 50, ×5.9 at 10."""
+    gap = (100 - max(0, min(100, score))) / 100
+    return weight * (1 + RISK_FACTOR * gap * gap)
+
+
+def risk_weighted_average(pairs: Iterable[tuple[int, float]]) -> int | None:
+    """weighted_average with each weight scaled by risk_weight (bad scores count more)."""
+    return weighted_average((s, risk_weight(s, w)) for s, w in pairs if w > 0)
+
+
 def compute_score(results: Sequence[CheckResult], metas: Sequence[CheckMeta]) -> ScoreBreakdown:
     """Score a scan. Results without a matching meta get weight 1 and no category."""
     by_id = {m.id: m for m in metas}
@@ -74,10 +93,10 @@ def compute_score(results: Sequence[CheckResult], metas: Sequence[CheckMeta]) ->
         meta = by_id.get(r.id)
         return meta.weight if meta else 1.0
 
-    overall = weighted_average((r.score, weight(r)) for r in scored)  # type: ignore[misc]
+    overall = risk_weighted_average((r.score, weight(r)) for r in scored)  # type: ignore[misc]
 
     category_scores: dict[Category, int | None] = {
-        cat: weighted_average(
+        cat: risk_weighted_average(
             (r.score, weight(r))  # type: ignore[misc]
             for r in scored
             if (m := by_id.get(r.id)) is not None and m.category == cat

@@ -28,8 +28,8 @@ def test_weighted_average_and_skipped_results_left_out() -> None:
     metas = [meta("a", 2.0), meta("b", 1.0), meta("c", 5.0)]
     results = [res("a", 90), res("b", 60), na("c")]
     out = compute_score(results, metas)
-    assert out.score == 80  # (180 + 60) / 3
-    assert out.grade == "trusted"
+    assert out.score == 76  # risk-weighted: the 60 counts more than in (180 + 60) / 3 = 80
+    assert out.grade == "caution"
     assert out.caps_applied == []
     assert out.coverage == 1.0
     assert out.warnings == []
@@ -71,8 +71,8 @@ def test_caps_take_the_minimum_and_report_reason() -> None:
         res("tls", 100),
     ]
     out = compute_score(results, metas)
-    # average = round(110/3) = 37 -> capped at 20
-    assert out.score == 20
+    # risk-weighted average is already 11 (below every cap); caps are still reported
+    assert out.score == 11
     assert out.grade == "risky"
     assert [(c.check_id, c.cap, c.reason) for c in out.caps_applied] == [
         ("typo", 20, "Looks like a copy of amazon.it"),
@@ -100,7 +100,7 @@ def test_category_scores_are_uncapped_weighted_averages() -> None:
     ]
     results = [res("a", 100), res("b", 60), res("c", 0, cap=10)]
     out = compute_score(results, metas)
-    assert out.category_scores[Category.IDENTITY] == 70  # (100 + 180) / 4
+    assert out.category_scores[Category.IDENTITY] == 66  # risk-weighted
     assert out.category_scores[Category.REPUTATION] == 0
     assert out.category_scores[Category.DOMAIN] is None
     assert out.category_scores[Category.PAYMENTS] is None
@@ -111,7 +111,7 @@ def test_zero_weight_and_unknown_check() -> None:
     metas = [meta("a", 0.0), meta("b", 1.0)]
     # "a" has weight 0 -> ignored; "ghost" has no meta -> weight 1, no category
     out = compute_score([res("a", 0), res("b", 100), res("ghost", 50)], metas)
-    assert out.score == 75
+    assert out.score == 64  # risk-weighted: (100·1 + 50·2.5) / 3.5
     assert out.category_scores[Category.DOMAIN] == 100
 
 
@@ -171,3 +171,19 @@ def test_scored_result_flagged_not_applicable_still_counts() -> None:
     r = CheckResult(id="a", status=Status.PASS, score=90, summary="x",
                     data={"not_applicable": True})
     assert compute_score([r], [meta("a")]).coverage == 1.0
+
+
+def test_one_terrible_check_pulls_a_good_shop_out_of_trusted() -> None:
+    """Team decision: a single horrible result must weigh more than its plain-average share."""
+    metas = [meta(f"ok{i}", 1.5) for i in range(12)] + [meta("bad", 1.5)]
+    results = [res(f"ok{i}", 100) for i in range(12)] + [res("bad", 10)]
+    out = compute_score(results, metas)
+    assert weighted_average((r.score, 1.5) for r in results) == 93  # plain average: trusted
+    assert out.score == 70 and out.grade == "caution"
+
+
+def test_mild_warnings_barely_move_the_score() -> None:
+    metas = [meta(f"ok{i}", 1.5) for i in range(11)] + [meta("w1", 1.5), meta("w2", 1.5)]
+    results = [res(f"ok{i}", 100) for i in range(11)] + [res("w1", 72), res("w2", 75)]
+    out = compute_score(results, metas)
+    assert out.score >= 93 and out.grade == "trusted"

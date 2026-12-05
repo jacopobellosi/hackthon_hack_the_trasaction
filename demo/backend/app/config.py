@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     # LLM (OpenRouter, free models). Comma-separated list = fallback order on 429/5xx.
     openrouter_api_key: str | None = None
-    openrouter_models: str = "google/gemini-4-hydrogen,nvidia/nemotron-3.5-super-vl:free"
+    openrouter_models: str = "google/gemini-3.8-flash,google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite,nvidia/nemotron-3.5-super-vl:free"
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
     # Web search for agentic checks
@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     retry_backoff_s: float = 1.0  # first wait, doubled each retry, plus jitter
     retry_max_wait_s: float = 10.0  # cap for backoff and Retry-After
     cors_origins: str = "http://localhost:5173"
+
+    # Agent API (/agent): how long a request waits for the scan before returning a
+    # partial report, and the public URL used in llms.txt (default: the request's host).
+    agent_wait_s: float = 50.0
+    public_base_url: str | None = None
 
     @property
     def model_list(self) -> list[str]:

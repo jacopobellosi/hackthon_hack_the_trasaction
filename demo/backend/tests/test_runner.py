@@ -298,7 +298,7 @@ async def test_unreachable_homepage_still_runs_checks(offline: respx.MockRouter)
     assert res["page"]["data"]["homepage_status"] is None
     assert res["domain_only"]["status"] == "pass"
     assert names(events)[-1] == "scan.completed"
-    assert events[-1][1]["score"] == 70  # round((80 + 60) / 2)
+    assert events[-1][1]["score"] == 68  # risk-weighted (80, 60): 60 weighs more
     assert "homepage could not be loaded" in events[-1][1]["warnings"][0]
 
 
