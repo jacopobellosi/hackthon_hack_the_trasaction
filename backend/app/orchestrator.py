@@ -131,7 +131,7 @@ def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, qu
         push(chat_id, [f"🛑 Ho fermato l'agente «{agent_id}»: voleva comprare \"{user_request}\" da {v['domain'] or merchant_id}, "
                        "ma il negozio non risulta reale:\n" + "\n".join(
                            f"• {c['label']}: {c['detail']}" for c in v["checks"] if c["ok"] is False)
-                       + "\nNon e' uscito un centesimo."])
+                       + "\nNon è uscito un centesimo."])
         return {"status": "blocked", "reasons": [f"{c['label']}: {c['detail']}" for c in v["checks"] if c["ok"] is False],
                 "kym": v}
     if merchant_id not in MANDATE["allowed_merchants"]:
@@ -210,8 +210,8 @@ def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: st
     if not quote["available"]:
         alt = quote.get("alternative")
         if not alt:
-            return [f"😕 {quote['name']} e' esaurito da {last['merchant_id']} e non ci sono alternative. Non ho ordinato nulla."]
-        msgs.append(f"😕 {quote['name']} e' esaurito. Il negozio propone: {alt['name']} a {_eur(alt['unit_price'])}.")
+            return [f"😕 {quote['name']} è esaurito da {last['merchant_id']} e non ci sono alternative. Non ho ordinato nulla."]
+        msgs.append(f"😕 {quote['name']} è esaurito. Il negozio propone: {alt['name']} a {_eur(alt['unit_price'])}.")
         sku, name, price = alt["sku"], alt["name"], alt["unit_price"]
 
     from .policy import evaluate_quote
@@ -283,17 +283,18 @@ def _on_confirm(chat_id: str, conv: dict, text: str) -> list[str]:
         d.add(100, f"checkout disonesto ({i['type']}): {i['text']}", "block")
     _save_checkout(terms, session, honesty, att)
     audit.record("policy", f"decision_{d.decision}", d.as_dict(), chat_id)
+    last_checkout["decision"] = d.as_dict()
     ctx["session"] = session
 
     if d.decision == "block":
         _reset(chat_id)
         return ["⛔ Ho BLOCCATO il pagamento. Motivi:\n" + "\n".join(f"• {r}" for r in d.reasons)
-                + "\n\nNon e' uscito un centesimo. Trovi tutto nel registro."]
+                + "\n\nNon è uscito un centesimo. Trovi tutto nel registro."]
     if d.decision == "step_up":
         obp.issue_step_up(chat_id, session["total"], terms["merchant_id"])
         conv["state"] = "await_otp"
         audit.record("policy", "step_up_issued", {"factor": "bank_app_code"}, chat_id)
-        return ["🔐 Serve una verifica in piu':\n" + "\n".join(f"• {r}" for r in d.reasons)
+        return ["🔐 Serve una verifica in più:\n" + "\n".join(f"• {r}" for r in d.reasons)
                 + "\n\nApri l'app della banca e scrivimi il codice a 6 cifre che vedi."]
     return _pay(chat_id, conv)
 

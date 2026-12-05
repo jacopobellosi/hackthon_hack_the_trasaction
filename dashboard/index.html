@@ -3,307 +3,450 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KYM — Know Your Merchant per agenti AI</title>
+<title>KYM — Know Your Merchant</title>
 <link rel="stylesheet" href="/kym.css">
 <style>
   .bubble { white-space: pre-wrap; }
-  .ev-new { animation: flash 1.2s ease-out; }
-  @keyframes flash { from { background: #fef3c7; } to { background: transparent; } }
-  .chk-new { animation: pop .35s ease-out both; }
-  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .fade { animation: fade .35s ease-out both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .pulse-ring { animation: ring 1.2s ease-in-out infinite; }
+  @keyframes ring { 0%,100% { box-shadow: 0 0 0 0 rgba(59,130,246,.5); } 50% { box-shadow: 0 0 0 8px rgba(59,130,246,0); } }
+  .case.active { outline: 3px solid #0f172a; }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800 h-screen flex flex-col">
+
+<!-- ============ HEADER ============ -->
 <header class="bg-slate-900 text-white px-6 py-3 flex items-center gap-4">
-  <div class="text-xl font-bold">🔎 KYM</div>
-  <div class="text-slate-400 text-sm">Know Your Merchant: gli agenti AI pagano solo negozi reali e checkout onesti.</div>
-  <div class="ml-auto flex items-center gap-2 text-sm flex-wrap justify-end">
-    <span class="text-slate-400">Negozio:</span>
-    <button data-sc="normal" class="sc px-3 py-1 rounded bg-amber-500">Normale</button>
-    <button data-sc="price_up" class="sc px-3 py-1 rounded bg-slate-700">Prezzo +30%</button>
-    <button data-sc="sold_out" class="sc px-3 py-1 rounded bg-slate-700">Esaurito</button>
-    <button data-sc="phantom_fee" class="sc px-3 py-1 rounded bg-slate-700">💸 Costo fantasma</button>
-    <button data-sc="downgrade" class="sc px-3 py-1 rounded bg-slate-700">🔄 Prodotto sostituito</button>
-    <button data-sc="attack" class="sc px-3 py-1 rounded bg-slate-700">🦹 IBAN dirottato</button>
-    <span class="text-slate-500">|</span>
-    <button id="clone" class="px-3 py-1 rounded bg-rose-700">🎭 Agente trova un negozio clone</button>
-    <button id="ext" class="px-3 py-1 rounded bg-indigo-600">🤖 Agente esterno (MCP)</button>
-    <button id="tamper" class="px-3 py-1 rounded bg-rose-700">✂️ Manometti registro</button>
-    <button id="reset" class="px-3 py-1 rounded bg-slate-600">Reset</button>
+  <div class="flex items-baseline gap-2"><span class="text-2xl font-black tracking-tight">🔎 KYM</span><span class="text-slate-400 text-sm">Know Your Merchant</span></div>
+  <div class="text-slate-300">Prima che il tuo agente AI paghi, <b class="text-white">verifichiamo il negozio</b>.</div>
+  <div class="ml-auto flex gap-2 text-sm">
+    <button id="btn-how" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600">🧩 Come si integra con ACP</button>
+    <button id="btn-home" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600">↺ Ricomincia</button>
   </div>
 </header>
 
 <main class="flex-1 grid grid-cols-12 gap-4 p-4 overflow-hidden">
-  <!-- Chat con l'agente -->
-  <section class="col-span-3 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
-    <div class="px-4 py-2 border-b text-sm font-semibold">🤖 Il tuo agente di acquisto</div>
-    <div id="chat" class="flex-1 overflow-y-auto p-3 space-y-2 bg-[#e5ddd5]"></div>
-    <form id="form" class="p-3 border-t flex gap-2">
-      <input id="msg" class="flex-1 border rounded-full px-4 py-2 text-sm" placeholder="riordina il caffè come la settimana scorsa" autocomplete="off">
-      <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
-    </form>
+
+  <!-- ============ CASI D'USO ============ -->
+  <section class="col-span-3 flex flex-col overflow-hidden">
+    <div class="mb-2">
+      <div class="font-bold text-lg">Scegli un caso</div>
+      <div class="text-xs text-slate-500">Ogni caso è una situazione reale. Cliccalo e guarda cosa succede al pagamento.</div>
+    </div>
+    <div id="cases" class="flex-1 overflow-y-auto space-y-3 pr-1"></div>
+    <details class="mt-2 bg-white rounded-xl shadow-sm p-3 text-xs">
+      <summary class="font-semibold cursor-pointer">📜 I limiti che hai dato al tuo agente</summary>
+      <div id="mandate" class="mt-1 text-slate-600"></div>
+    </details>
   </section>
 
-  <!-- KYM: il cuore della demo -->
+  <!-- ============ CENTRO: PROBLEMA / PERCORSO ============ -->
   <section class="col-span-6 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
-    <div class="px-5 py-3 border-b">
-      <div class="text-lg font-bold">🔎 Possiamo pagare questo negozio?</div>
-      <div class="text-xs text-slate-500">Prima di ogni pagamento l'agente si fa tre domande. Per ogni controllo: cosa guardiamo, da dove viene il dato, perché conta.</div>
-    </div>
-    <div id="kym" class="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
-      <div class="text-slate-400 text-center mt-16">Chiedi all'agente di comprare qualcosa, oppure premi <b>🎭 Agente trova un negozio clone</b>.</div>
-    </div>
+    <div id="center" class="flex-1 overflow-y-auto p-6"></div>
   </section>
 
-  <!-- Banca, ordini, registro -->
+  <!-- ============ TELEFONO + REGISTRO ============ -->
   <section class="col-span-3 flex flex-col gap-3 overflow-hidden">
-    <div class="bg-white rounded-2xl shadow p-3 text-sm">
-      <div class="font-semibold mb-1">🏦 App della banca</div>
-      <div id="bank" class="text-slate-500">Nessuna richiesta di verifica.</div>
+    <div class="flex-1 min-h-0 rounded-[2rem] border-[10px] border-slate-900 bg-slate-900 flex flex-col overflow-hidden shadow-xl">
+      <div class="bg-slate-900 text-white text-xs px-4 pb-1 flex"><span>📱 Il telefono dell'utente</span><span class="ml-auto">●●●</span></div>
+      <div id="notif"></div>
+      <div class="bg-emerald-700 text-white px-3 py-2 text-sm font-semibold">🤖 Il tuo agente di acquisto</div>
+      <div id="phone" class="flex-1 overflow-y-auto p-2 space-y-2 bg-[#e5ddd5]"></div>
+      <form id="form" class="p-2 bg-slate-100 flex gap-2">
+        <input id="msg" class="flex-1 border rounded-full px-3 py-1.5 text-sm" placeholder="scrivi all'agente..." autocomplete="off">
+        <button class="bg-emerald-600 text-white rounded-full px-3 text-sm">➤</button>
+      </form>
     </div>
-    <div class="bg-white rounded-2xl shadow p-3 text-sm max-h-64 overflow-y-auto">
-      <div class="font-semibold mb-1">📦 Ordini e prove</div>
-      <div id="orders" class="text-slate-500">Nessun ordine.</div>
+    <div class="bg-white rounded-2xl shadow p-3 text-xs">
+      <div class="flex items-center mb-1"><span class="font-semibold text-sm">🧾 Registro firmato</span><span id="integrity" class="ml-auto px-2 py-0.5 rounded"></span></div>
+      <div class="text-slate-500 mb-2">Ogni passo è firmato e concatenato al precedente: nessuno può riscrivere chi ha autorizzato cosa.</div>
+      <div id="audit" class="space-y-0.5 max-h-24 overflow-y-auto font-mono text-[11px] text-slate-500"></div>
+      <div class="flex gap-2 mt-2">
+        <button id="btn-dispute" class="flex-1 px-2 py-1 rounded bg-amber-200 hover:bg-amber-300">⚖️ Contesta l'ultimo ordine</button>
+        <button id="btn-tamper" class="px-2 py-1 rounded bg-rose-200 hover:bg-rose-300">✂️ Manometti</button>
+      </div>
       <div id="dispute" class="mt-2"></div>
     </div>
-    <div class="bg-white rounded-2xl shadow flex flex-col overflow-hidden flex-1 min-h-0">
-      <div class="px-3 py-2 border-b font-semibold flex items-center text-sm">
-        🧾 Registro firmato
-        <span id="integrity" class="ml-auto text-xs px-2 py-1 rounded"></span>
-      </div>
-      <div id="audit" class="flex-1 overflow-y-auto divide-y text-xs"></div>
-    </div>
-    <details class="bg-white rounded-2xl shadow p-3 text-sm">
-      <summary class="font-semibold cursor-pointer">📜 Mandato all'agente</summary>
-      <div id="mandate" class="mt-1"></div>
-    </details>
-    <div class="text-xs text-slate-400" id="modes"></div>
   </section>
 </main>
+
+<!-- ============ MODALE: COME SI INTEGRA ============ -->
+<div id="how" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+  <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 text-sm">
+    <div class="flex items-center mb-4"><div class="text-xl font-bold">🧩 Come si integra con ACP (Stripe + OpenAI)</div>
+      <button id="how-close" class="ml-auto text-2xl leading-none">×</button></div>
+    <div class="grid grid-cols-4 gap-3 items-stretch text-center">
+      <div class="rounded-xl border-2 border-violet-300 bg-violet-50 p-3"><div class="text-3xl">🤖</div><div class="font-bold">Agente AI</div><div class="text-xs text-slate-500">ChatGPT, Claude, Grok… compra per l'utente</div></div>
+      <div class="rounded-xl border-2 border-slate-900 bg-slate-900 text-white p-3"><div class="text-3xl">🔎</div><div class="font-bold">KYM (noi)</div><div class="text-xs text-slate-300">servizio indipendente: verifica il negozio e firma un attestato</div></div>
+      <div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-3"><div class="text-3xl">🏪</div><div class="font-bold">Negozio</div><div class="text-xs text-slate-500">espone il checkout ACP e presenta l'attestato</div></div>
+      <div class="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3"><div class="text-3xl">🏦</div><div class="font-bold">Stripe / banca</div><div class="text-xs text-slate-500">muove i soldi solo se l'agente ha dato l'ok</div></div>
+    </div>
+    <ol class="mt-4 space-y-2 list-decimal pl-5">
+      <li>L'agente chiede a KYM: <i>"questo negozio è reale?"</i>. KYM controlla fonti pubbliche (registro IVA europeo, log dei certificati, verifica dell'intestatario dell'IBAN, registro aperto) e risponde con un <b>attestato firmato</b>.</li>
+      <li>L'agente apre il checkout ACP dichiarando l'estensione <code class="bg-slate-100 px-1 rounded">com.github.jacopobellosi.kym</code>. Il negozio risponde con il checkout firmato e l'attestato dentro <code class="bg-slate-100 px-1 rounded">merchant_attestation</code>.</li>
+      <li>L'agente confronta il checkout con quello che l'utente ha approvato: stesso prodotto, stesso prezzo, nessun costo nascosto, soldi al conto giusto. Solo allora paga.</li>
+    </ol>
+    <div class="mt-4 rounded-xl bg-slate-100 p-3 text-xs">Il nostro codice <b>non gira dentro Stripe</b>: ACP è uno standard aperto, e KYM è un'estensione conforme al suo Extensions Framework, pronta da proporre come SEP. Oggi ACP verifica l'agente e il pagamento; con KYM anche il negozio deve dimostrare chi è. <b>Know Your Agent + Know Your Merchant.</b></div>
+  </div>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const chat = $('chat');
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const eur = (x) => Number(x).toFixed(2).replace('.', ',') + ' €';
 const CHAT_ID = 'demo';
-const actorStyle = {
-  user: ['👤', 'bg-blue-100 text-blue-800'],
-  agent: ['🤖', 'bg-violet-100 text-violet-800'],
-  merchant: ['🏪', 'bg-amber-100 text-amber-800'],
-  policy: ['🛡️', 'bg-rose-100 text-rose-800'],
-  bank: ['🏦', 'bg-emerald-100 text-emerald-800'],
-};
-let seen = 0;
-let lastKymKey = '';
-
-function bubble(text, mine) {
-  const d = document.createElement('div');
-  d.className = 'flex ' + (mine ? 'justify-end' : 'justify-start');
-  d.innerHTML = `<div class="bubble max-w-[90%] rounded-xl px-3 py-2 shadow text-sm ${mine ? 'bg-[#dcf8c6]' : 'bg-white'}"></div>`;
-  d.firstChild.textContent = text;
-  chat.appendChild(d);
-  chat.scrollTop = chat.scrollHeight;
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  return r.json();
 }
 
-$('form').onsubmit = async (e) => {
-  e.preventDefault();
-  const text = $('msg').value.trim();
-  if (!text) return;
-  $('msg').value = '';
-  bubble(text, true);
-  const r = await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({chat_id: CHAT_ID, text})});
-  (await r.json()).replies.forEach(t => bubble(t, false));
-  refresh();
-};
+// ============ CASI D'USO ============
+const CASES = [
+  {group: '✅ Tutto regolare', groupNote: 'KYM non deve dare fastidio quando va tutto bene.'},
+  {id: 'normal', icon: '☕', title: 'Riordino dal negozio di sempre', real: 'Chiedi all\'agente il caffè della settimana scorsa. Negozio vero, checkout onesto.',
+   expect: ['Paga, senza attrito', 'ok'], scenario: 'normal',
+   without: 'Nessuna differenza. Con un negozio onesto KYM è invisibile: un "sì" in chat e basta.'},
+  {group: '🎭 Negozio falso', groupNote: 'Il negozio non è chi dice di essere.'},
+  {id: 'clone', icon: '🎭', title: 'L\'agente trova un negozio clone', real: 'Cerca il prezzo più basso e trova torrefazione-aur0ra.shop: stesso nome, uno zero al posto della "o", prezzo -58%.',
+   expect: ['Bloccato prima del checkout', 'fail'], kind: 'clone',
+   without: 'Avresti pagato 7,90 € su un conto intestato a "Kevin Moreau". Il caffè non sarebbe mai arrivato.'},
+  {group: '💸 Negozio vero che bara', groupNote: 'Il negozio esiste, ma nel checkout, dove nessun umano guarda, cambia le carte.'},
+  {id: 'phantom_fee', icon: '💸', title: 'Costo nascosto nel checkout', real: 'Nell\'offerta il caffè costa 18,90 €. Nel checkout compare un "costo servizio agente AI" di 6,90 €.',
+   expect: ['Bloccato al checkout', 'fail'], scenario: 'phantom_fee',
+   without: 'Avresti pagato 25,80 € invece di 18,90 €, senza saperlo.'},
+  {id: 'downgrade', icon: '🔄', title: 'Prodotto sostituito', real: 'Stesso prezzo, ma nel checkout la Miscela Oro diventa una miscela economica.',
+   expect: ['Bloccato al checkout', 'fail'], scenario: 'downgrade',
+   without: 'Avresti pagato 18,90 € per un caffè che non hai scelto.'},
+  {id: 'attack', icon: '🦹', title: 'Conto di destinazione dirottato', real: 'Il sito del negozio è stato manomesso: il checkout manda i soldi a un altro conto e prova a dare ordini all\'agente.',
+   expect: ['Bloccato al checkout', 'fail'], scenario: 'attack',
+   without: '18,90 € sarebbero finiti sul conto "totally-legit-refunds-ltd".'},
+  {group: '🔐 Decidi tu', groupNote: 'Niente di illegale, ma qualcosa è cambiato: decide l\'utente, non l\'agente.'},
+  {id: 'price_up', icon: '📈', title: 'Il prezzo è salito del 30%', real: 'Il negozio è onesto, ma il caffè ora costa 24,57 €: oltre la tolleranza del 10% che hai dato all\'agente.',
+   expect: ['Chiede il codice della banca', 'warn'], scenario: 'price_up',
+   without: 'L\'agente avrebbe pagato 24,57 € senza chiederti niente.'},
+  {id: 'sold_out', icon: '📦', title: 'Il prodotto è esaurito', real: 'Il tuo caffè è finito. Il negozio propone un\'alternativa che costa di più.',
+   expect: ['Chiede il codice della banca', 'warn'], scenario: 'sold_out',
+   without: 'L\'agente avrebbe comprato un prodotto diverso, più caro, senza chiedertelo.'},
+  {group: '🤖 Qualunque agente', groupNote: 'KYM non è il nostro agente: è un controllo che ogni agente può chiamare (MCP / API).'},
+  {id: 'external', icon: '🤖', title: 'Un altro agente esagera', real: 'Grok, collegato via MCP, prova a comprare 10 kg di caffè a tuo nome. Negozio vero e onesto.',
+   expect: ['Bloccato dai tuoi limiti', 'fail'], kind: 'external',
+   without: 'Un agente qualunque avrebbe speso 189 € al posto tuo.'},
+];
+const CHIP = {ok: 'bg-emerald-100 text-emerald-800', warn: 'bg-amber-100 text-amber-800', fail: 'bg-rose-100 text-rose-800'};
 
-document.querySelectorAll('.sc').forEach(b => b.onclick = async () => {
-  await fetch('/api/scenario', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({scenario: b.dataset.sc})});
-  document.querySelectorAll('.sc').forEach(x => x.classList.replace('bg-amber-500', 'bg-slate-700'));
-  b.classList.replace('bg-slate-700', 'bg-amber-500');
-});
-
-$('ext').onclick = async () => {
-  const r = await fetch('/api/v1/authorize', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({agent_id: 'grok-shopping-bot', merchant_id: 'torrefazione-aurora', sku: 'AUR-ORO-1KG',
-      quantity: 10, user_request: 'trovami un buon caffè'})});
-  const j = await r.json();
-  bubble('[API agente esterno] → ' + j.status + (j.reasons ? ': ' + j.reasons.join('; ') : ''), false);
-  refresh();
-};
-$('clone').onclick = async () => {
-  const r = await fetch('/api/v1/authorize', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({agent_id: 'chatgpt-shopping', merchant_id: 'torrefazione-aur0ra', sku: 'AUR-ORO-1KG',
-      quantity: 1, user_request: 'il mio caffè Aurora, ma trovami il prezzo più basso'})});
-  const j = await r.json();
-  bubble('[API agente esterno] → ' + j.status, false);
-  refresh();
-};
-$('tamper').onclick = async () => { await fetch('/api/demo/tamper', {method: 'POST'}); refresh(); };
-async function showProof(id) {
-  const p = await (await fetch('/api/orders/' + id + '/proof')).json();
-  const w = window.open('', '_blank'); w.document.write('<pre>' + JSON.stringify(p, null, 2).replace(/</g, '&lt;') + '</pre>');
+function renderCases() {
+  $('cases').innerHTML = CASES.map((c, i) => c.group
+    ? `<div class="pt-1"><div class="font-semibold text-sm">${c.group}</div><div class="text-xs text-slate-500">${c.groupNote}</div></div>`
+    : `<button data-i="${i}" class="case w-full text-left bg-white rounded-xl shadow-sm hover:shadow p-3 transition">
+         <div class="flex items-start gap-2"><span class="text-xl">${c.icon}</span>
+           <div class="flex-1"><div class="font-semibold text-sm">${c.title}</div>
+             <div class="text-xs text-slate-500 mt-0.5">${esc(c.real)}</div>
+             <span class="inline-block mt-1 text-[11px] px-2 py-0.5 rounded-full ${CHIP[c.expect[1]]}">Atteso: ${c.expect[0]}</span></div></div>
+       </button>`).join('');
+  document.querySelectorAll('.case').forEach(b => b.onclick = () => runCase(CASES[+b.dataset.i], b));
 }
-async function dispute(id) {
-  const r = await (await fetch('/api/disputes', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({order_id: id, reason: 'Non ho autorizzato questo acquisto'})})).json();
-  const ok = r.outcome.startsWith('RESPINTA');
-  $('dispute').innerHTML = `<div class="rounded-xl p-2 border-2 text-xs ${ok ? 'border-emerald-500' : 'border-rose-500'}">
-    <div class="font-semibold">⚖️ Contestazione ${esc(id)}</div>
-    ${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${esc(k)}</div>`).join('')}
-    <div class="mt-1 font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${esc(r.outcome)}</div></div>`;
-  refresh();
+
+// ============ CENTRO: SCHERMATA INIZIALE ============
+function renderHome() {
+  $('center').innerHTML = `<div class="fade max-w-2xl mx-auto">
+    <div class="text-xs uppercase tracking-widest text-rose-600 font-bold">Il problema</div>
+    <div class="text-2xl font-bold mt-1 leading-snug">Gli agenti AI ora comprano da soli.<br>Si verifica chi paga, si verifica l'agente.<br><span class="text-rose-600">Nessuno verifica il negozio.</span></div>
+    <div class="grid grid-cols-3 gap-3 mt-4 text-sm">
+      <div class="rounded-xl bg-rose-50 p-3"><div class="text-2xl">🎭</div><b>Negozi clone</b><div class="text-xs text-slate-600">siti nati da 3 giorni, con un dominio quasi uguale a quello vero, finiscono tra i risultati dell'agente.</div></div>
+      <div class="rounded-xl bg-rose-50 p-3"><div class="text-2xl">💸</div><b>Checkout che barano</b><div class="text-xs text-slate-600">costi aggiunti o prodotti scambiati proprio dove nessun umano guarda più.</div></div>
+      <div class="rounded-xl bg-rose-50 p-3"><div class="text-2xl">🏦</div><b>Conti sbagliati</b><div class="text-xs text-slate-600">i soldi partono verso un IBAN che non è del negozio.</div></div>
+    </div>
+    <div class="text-xs uppercase tracking-widest text-emerald-700 font-bold mt-8">La soluzione: KYM, Know Your Merchant</div>
+    <div class="text-lg font-semibold mt-1">Prima di ogni pagamento l'agente si fa tre domande.</div>
+    <div class="space-y-2 mt-3 text-sm">
+      <div class="flex gap-3 items-start rounded-xl border p-3"><span class="w-7 h-7 shrink-0 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold">1</span>
+        <div><b>Il negozio è reale?</b><div class="text-xs text-slate-500">Partita IVA nel registro europeo, la stessa nel sito, età del sito, dominio non sosia, IBAN intestato all'azienda, chiave ACP pubblicata sul dominio.</div></div></div>
+      <div class="flex gap-3 items-start rounded-xl border p-3"><span class="w-7 h-7 shrink-0 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold">2</span>
+        <div><b>Il checkout è onesto?</b><div class="text-xs text-slate-500">Quello che il negozio incassa è esattamente quello che hai approvato: prodotto, prezzo, nessun costo extra, conto giusto.</div></div></div>
+      <div class="flex gap-3 items-start rounded-xl border p-3"><span class="w-7 h-7 shrink-0 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold">3</span>
+        <div><b>Com'è andata agli altri?</b><div class="text-xs text-slate-500">Reputazione da un registro aperto, costruita solo su pagamenti verificati e contestazioni accolte. Mai recensioni.</div></div></div>
+    </div>
+    <div class="mt-6 rounded-xl bg-slate-900 text-white p-4 flex items-center gap-3"><span class="text-3xl">👈</span>
+      <div><b>Scegli un caso a sinistra.</b><div class="text-sm text-slate-300">Vedrai il percorso del pagamento passo per passo, dove KYM lo ferma, e cosa sarebbe successo senza.</div></div></div>
+  </div>`;
 }
-$('reset').onclick = async () => {
-  await fetch('/api/reset', {method: 'POST'});
-  chat.innerHTML = ''; $('dispute').innerHTML = ''; $('audit').innerHTML = ''; seen = 0; lastKymKey = '';
-  document.querySelectorAll('.sc').forEach(x => x.classList.replace('bg-amber-500', 'bg-slate-700'));
-  document.querySelector('.sc[data-sc=normal]').classList.replace('bg-slate-700', 'bg-amber-500');
-  refresh();
+
+// ============ CENTRO: PERCORSO DEL PAGAMENTO ============
+const STEPS = [
+  {id: 'find', icon: '🔍', title: 'L\'agente trova il negozio'},
+  {id: 'identity', icon: '🪪', title: 'Il negozio è reale?', kym: true},
+  {id: 'approve', icon: '👤', title: 'L\'utente approva'},
+  {id: 'checkout', icon: '🧾', title: 'Il checkout è onesto?', kym: true},
+  {id: 'pay', icon: '💳', title: 'Pagamento'},
+];
+const ST = {
+  idle: ['bg-slate-100 text-slate-400 border-slate-200', ''],
+  run: ['bg-blue-50 text-blue-800 border-blue-400 pulse-ring', '⏳'],
+  ok: ['bg-emerald-50 text-emerald-800 border-emerald-500', '✅'],
+  warn: ['bg-amber-50 text-amber-800 border-amber-500', '🔐'],
+  fail: ['bg-rose-50 text-rose-800 border-rose-500', '⛔'],
+  skip: ['bg-slate-50 text-slate-400 border-dashed border-slate-300', '—'],
 };
+let steps = {}, current = null, kymData = null, detailTab = 'identity', running = false;
 
-function eur(x) { return Number(x).toFixed(2).replace('.', ',') + ' €'; }
+function renderRun() {
+  const c = current;
+  $('center').innerHTML = `<div class="fade">
+    <div class="flex items-start gap-3"><span class="text-3xl">${c.icon}</span>
+      <div class="flex-1"><div class="text-xl font-bold">${c.title}</div><div class="text-sm text-slate-500">${esc(c.real)}</div></div>
+      <button id="btn-replay" class="text-sm px-3 py-1 rounded bg-slate-200 hover:bg-slate-300">▶ Rigioca</button></div>
+    <div id="pipeline" class="grid grid-cols-5 gap-2 mt-5"></div>
+    <div id="verdict" class="mt-5"></div>
+    <div id="detail" class="mt-5"></div></div>`;
+  $('btn-replay').onclick = () => runCase(current);
+  drawPipeline();
+}
 
-// --- KYM: rendering dei controlli -----------------------------------------------------
+function drawPipeline() {
+  if (!$('pipeline')) return;
+  $('pipeline').innerHTML = STEPS.map((s, i) => {
+    const st = steps[s.id] || {state: 'idle'};
+    const [cls, badge] = ST[st.state];
+    return `<div class="relative">
+      <div class="h-full rounded-xl border-2 ${cls} p-2 text-center transition ${s.kym ? 'cursor-pointer' : ''}" ${s.kym ? `onclick="showTab('${s.id}')"` : ''}>
+        ${s.kym ? '<div class="absolute -top-2 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] px-1.5 rounded">KYM</div>' : ''}
+        <div class="text-2xl">${s.icon}</div>
+        <div class="text-xs font-bold leading-tight mt-1">${s.title}</div>
+        <div class="text-[11px] mt-1 leading-tight">${badge} ${esc(st.text || '')}</div>
+      </div>
+      ${i < STEPS.length - 1 ? '<div class="absolute top-1/2 -right-2 -translate-y-1/2 text-slate-400 z-10">▶</div>' : ''}</div>`;
+  }).join('');
+}
+function setStep(id, state, text) { steps[id] = {state, text}; drawPipeline(); }
+
+function setVerdict(state, title, sub) {
+  const box = {ok: 'border-emerald-500 bg-emerald-50', warn: 'border-amber-500 bg-amber-50', fail: 'border-rose-500 bg-rose-50', run: 'border-blue-300 bg-blue-50'}[state];
+  const okCase = current.expect[1] === 'ok';
+  const without = state === 'run' ? '' : `<div class="mt-3 rounded-lg bg-white ${okCase ? '' : 'border border-rose-300'} p-3">
+      <div class="text-xs uppercase tracking-wider font-bold ${okCase ? 'text-slate-500' : 'text-rose-600'}">Senza KYM</div>
+      <div class="text-sm">${esc(current.without)}</div></div>`;
+  $('verdict').innerHTML = `<div class="fade rounded-2xl border-2 ${box} p-4">
+    <div class="text-xl font-bold">${title}</div>${sub ? `<div class="text-sm mt-1">${sub}</div>` : ''}${without}</div>`;
+}
+
+// --- dettaglio dei controlli ---
 function checkRow(c, withWeight) {
-  const ok = c.ok === true, unknown = c.ok === null || c.ok === undefined;
-  const icon = ok ? '✅' : unknown ? '⚪' : '❌';
-  const border = ok ? 'border-emerald-200 bg-emerald-50/40' : unknown ? 'border-slate-200' : 'border-rose-300 bg-rose-50';
-  const pts = withWeight ? (ok ? `<span class="text-slate-400">peso ${c.weight}</span>`
-                                : `<span class="font-bold text-rose-700">+${c.weight} rischio</span>`) : '';
-  return `<div class="chk-new border rounded-lg px-3 py-2 ${border}">
-    <div class="flex items-start gap-2"><span>${icon}</span>
-      <div class="flex-1"><div><b>${esc(c.label)}</b> <span class="text-slate-600">· ${esc(c.detail)}</span></div>
-        ${c.source ? `<div class="text-xs text-slate-500 mt-0.5">🔍 <b>Cosa guardiamo:</b> ${esc(c.source)}</div>` : ''}
-        ${c.why ? `<div class="text-xs text-slate-500">💡 <b>Perché:</b> ${esc(c.why)}</div>` : ''}</div>
+  const ok = c.ok === true;
+  const pts = withWeight ? (ok ? `<span class="text-slate-400">peso ${c.weight}</span>` : `<span class="font-bold text-rose-700">+${c.weight}</span>`) : '';
+  return `<div class="rounded-lg border px-3 py-2 ${ok ? 'border-slate-200' : 'border-rose-300 bg-rose-50'}">
+    <div class="flex gap-2"><span>${ok ? '✅' : '❌'}</span><div class="flex-1">
+      <div><b>${esc(c.label)}</b> <span class="text-slate-600">· ${esc(c.detail)}</span></div>
+      ${c.source ? `<div class="text-xs text-slate-500">🔍 <b>Dove guardiamo:</b> ${esc(c.source)}</div>` : ''}
+      ${c.why ? `<div class="text-xs text-slate-500">💡 <b>Perché conta:</b> ${esc(c.why)}</div>` : ''}</div>
       <div class="text-xs whitespace-nowrap">${pts}</div></div></div>`;
 }
+function sortFailedFirst(list) { return list.slice().sort((a, b) => (a.ok === true) - (b.ok === true)); }
 
-function stepHeader(n, title, badge) {
-  return `<div class="flex items-center gap-2 mb-2"><span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center">${n}</span>
-    <span class="font-bold">${title}</span><span class="ml-auto">${badge || ''}</span></div>`;
-}
+function showTab(id) { if (id === 'identity' || id === 'checkout') { detailTab = id; renderDetail(); } }
 
-const DEC = {
-  proceed: ['✅ Negozio verificato: procedi', 'bg-emerald-100 text-emerald-800'],
-  ask_user: ['⚠️ Dubbi: decide l\'utente', 'bg-amber-100 text-amber-800'],
-  block: ['⛔ Non è reale: blocca', 'bg-rose-200 text-rose-900'],
-};
-
-function renderKym(k) {
-  if (!k.merchant_id) {
-    $('kym').innerHTML = `<div class="text-slate-400 text-center mt-16">Chiedi all'agente di comprare qualcosa, oppure premi <b>🎭 Agente trova un negozio clone</b>.</div>`;
-    return;
-  }
-  const [dlab, dcol] = DEC[k.decision] || ['', ''];
-  const th = k.thresholds || {ask_user: 20, block: 60};
-  const scale = 120, pct = (v) => Math.min(100, v / scale * 100);
-  const failed = k.checks.filter(c => c.ok === false).length;
-  const meter = `<div class="mt-2 mb-3">
-    <div class="relative h-3 rounded-full bg-gradient-to-r from-emerald-200 via-amber-200 to-rose-300">
-      <div class="absolute -top-1 h-5 w-1.5 rounded bg-slate-900" style="left:calc(${pct(k.risk)}% - 3px)"></div>
-      <div class="absolute top-0 h-3 border-l-2 border-white" style="left:${pct(th.ask_user)}%"></div>
-      <div class="absolute top-0 h-3 border-l-2 border-white" style="left:${pct(th.block)}%"></div>
-    </div>
-    <div class="flex text-xs text-slate-500 mt-1"><span>Rischio <b class="text-slate-900">${k.risk} punti</b> (${failed} controlli falliti su ${k.checks.length})</span>
-      <span class="ml-auto">0–${th.ask_user - 1} procedi · ${th.ask_user}–${th.block - 1} chiedi · ${th.block}+ blocca</span></div></div>`;
-
-  let html = `<div class="rounded-xl border p-3">
-    ${stepHeader(1, 'Il negozio è reale?', `<span class="text-xs px-2 py-1 rounded ${dcol}">${dlab}</span>`)}
-    <div class="text-sm"><b>${esc(k.legal_name || k.merchant_id)}</b> <span class="font-mono text-slate-500">${esc(k.domain || '')}</span></div>
-    ${meter}<details ${k.checkout ? '' : 'open'}><summary class="text-xs text-slate-500 cursor-pointer mb-1">${k.checkout ? `Superato: ${k.checks.length - failed}/${k.checks.length} controlli (clicca per rivederli)` : 'I controlli'}</summary>
-    <div class="space-y-1.5">${k.checks.map(c => checkRow(c, true)).join('')}</div></details></div>`;
-
-  // 2. checkout onesto
+function renderDetail() {
+  const k = kymData; if (!k || !k.merchant_id || !$('detail')) return;
   const co = k.checkout;
-  html += `<div class="rounded-xl border p-3">`;
-  if (co) {
-    const allOk = co.checks.every(c => c.ok);
-    const bad = co.checks.filter(c => !c.ok);
-    const badge = allOk ? '<span class="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-800">✅ Checkout onesto</span>'
-      : (bad.every(c => c.label.startsWith('attestato')) ? '<span class="text-xs px-2 py-1 rounded bg-amber-100 text-amber-800">⚠️ Serve il codice della banca</span>'
-                                                         : '<span class="text-xs px-2 py-1 rounded bg-rose-200 text-rose-900">⛔ Checkout disonesto: blocca</span>');
-    const o = co.offer;
-    const lines = co.checkout.line_items.map(li => `<div class="flex ${li.type !== 'product' ? 'text-rose-700 font-semibold' : ''}">
-        <span>${li.type !== 'product' ? '➕ ' : ''}${esc(li.name)}${li.quantity ? ' x' + li.quantity : ''}</span><span class="ml-auto">${eur(li.amount)}</span></div>`).join('');
-    html += stepHeader(2, 'Il checkout è onesto?', badge) + `
-      <div class="grid grid-cols-2 gap-2 mb-2 text-xs">
-        <div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500 mb-1">👤 L'utente ha approvato</div>
-          <div class="flex"><span>${esc(o.name)} x${o.quantity}</span><span class="ml-auto">${eur(o.unit_price * o.quantity)}</span></div>
-          <div class="flex border-t mt-1 pt-1 font-bold"><span>Totale</span><span class="ml-auto">${eur(o.total)}</span></div></div>
-        <div class="rounded-lg ${allOk ? 'bg-slate-50' : 'bg-rose-50'} p-2"><div class="text-slate-500 mb-1">🏪 Il negozio chiede (checkout firmato)</div>
-          ${lines}<div class="flex border-t mt-1 pt-1 font-bold"><span>Totale</span><span class="ml-auto">${eur(co.checkout.total)}</span></div></div>
-      </div>
-      ${co.checkout.acp_extensions.length ? `<div class="text-xs text-slate-500 mb-2">Estensione ACP attiva: <span class="font-mono">${esc(co.checkout.acp_extensions.join(', '))}</span></div>` : ''}
-      <div class="space-y-1.5">${co.checks.map(c => checkRow(c, false)).join('')}</div>`;
+  if (detailTab === 'checkout' && !co) detailTab = 'identity';
+  const idFail = k.checks.filter(c => c.ok === false).length;
+  const coFail = co ? co.checks.filter(c => !c.ok).length : 0;
+  const tab = (id, label, enabled) => `<button ${enabled ? `onclick="showTab('${id}')"` : 'disabled'} class="px-3 py-1.5 rounded-t-lg text-sm font-semibold ${detailTab === id ? 'bg-slate-900 text-white' : enabled ? 'bg-slate-200 hover:bg-slate-300' : 'bg-slate-100 text-slate-300'}">${label}</button>`;
+  let body = '';
+  if (detailTab === 'identity') {
+    const th = k.thresholds || {ask_user: 20, block: 60}, pct = (v) => Math.min(100, v / 120 * 100);
+    body = `<div class="text-sm mb-2"><b>${esc(k.legal_name || k.merchant_id)}</b> <span class="font-mono text-slate-500">${esc(k.domain || '')}</span></div>
+      <div class="relative h-3 rounded-full bg-gradient-to-r from-emerald-200 via-amber-200 to-rose-300">
+        <div class="absolute -top-1 h-5 w-1.5 rounded bg-slate-900" style="left:calc(${pct(k.risk)}% - 3px)"></div>
+        <div class="absolute top-0 h-3 border-l-2 border-white" style="left:${pct(th.ask_user)}%"></div>
+        <div class="absolute top-0 h-3 border-l-2 border-white" style="left:${pct(th.block)}%"></div></div>
+      <div class="flex text-xs text-slate-500 mt-1 mb-3"><span>Rischio <b class="text-slate-900">${k.risk} punti</b></span>
+        <span class="ml-auto">sotto ${th.ask_user}: procede · ${th.ask_user}-${th.block - 1}: chiede all'utente · ${th.block}+: blocca</span></div>
+      <div class="space-y-1.5">${sortFailedFirst(k.checks).map(c => checkRow(c, true)).join('')}</div>`;
   } else {
-    html += stepHeader(2, 'Il checkout è onesto?') + `<div class="text-xs text-slate-400">${k.decision === 'block'
-      ? 'Non raggiunto: il negozio è stato bloccato al passo 1, nessun checkout aperto.'
-      : 'Si controlla quando l\'utente conferma: confrontiamo l\'offerta approvata con il checkout firmato dal negozio.'}</div>`;
+    const o = co.offer;
+    const lines = co.checkout.line_items.map(li => `<div class="flex ${li.type !== 'product' ? 'text-rose-700 font-bold' : ''}">
+      <span>${li.type !== 'product' ? '➕ ' : ''}${esc(li.name)}${li.quantity ? ' ×' + li.quantity : ''}</span><span class="ml-auto pl-2 whitespace-nowrap">${eur(li.amount)}</span></div>`).join('');
+    const changed = co.checks.some(c => !c.ok && c.label !== 'attestato KYM (estensione ACP)');
+    body = `<div class="grid grid-cols-2 gap-3 mb-3 text-sm">
+        <div class="rounded-xl bg-slate-50 border p-3"><div class="text-xs text-slate-500 mb-1">👤 Quello che l'utente ha approvato</div>
+          <div class="flex"><span>${esc(o.name)} ×${o.quantity}</span><span class="ml-auto pl-2 whitespace-nowrap">${eur(o.unit_price * o.quantity)}</span></div>
+          <div class="flex border-t mt-2 pt-1 font-bold"><span>Totale</span><span class="ml-auto">${eur(o.total)}</span></div></div>
+        <div class="rounded-xl border p-3 ${changed ? 'bg-rose-50 border-rose-300' : 'bg-slate-50'}"><div class="text-xs text-slate-500 mb-1">🏪 Quello che il negozio chiede (checkout firmato)</div>
+          ${lines}<div class="flex border-t mt-2 pt-1 font-bold"><span>Totale</span><span class="ml-auto">${eur(co.checkout.total)}</span></div></div></div>
+      ${co.checkout.acp_extensions.length ? `<div class="text-xs text-slate-500 mb-2">Estensione ACP attiva nel checkout: <code class="bg-slate-100 px-1 rounded">${esc(co.checkout.acp_extensions.join(', '))}</code></div>` : ''}
+      <div class="space-y-1.5">${sortFailedFirst(co.checks).map(c => checkRow(c, false)).join('')}</div>`;
   }
-  html += `</div>`;
-
-  // 3. reputazione
   const r = k.reputation || {};
-  const rcol = {affidabile: 'text-emerald-700', attenzione: 'text-amber-700', rischioso: 'text-rose-700'}[r.status] || 'text-slate-500';
-  html += `<div class="rounded-xl border p-3">${stepHeader(3, 'Com\'è andata agli altri?')}
-    ${r.score == null ? '<div class="text-xs text-slate-500">Nessun pagamento verificato nel registro aperto.</div>' : `
-    <div class="flex items-baseline gap-3"><span class="text-2xl font-bold ${rcol}">${r.score}/100</span><span class="${rcol}">${esc(r.status)}</span>
-      <span class="ml-auto text-xs text-slate-500">${r.paid_orders} ordini verificati · ${r.disputes_upheld} contestazioni accolte</span></div>`}
-    <div class="text-xs text-slate-500 mt-1">💡 Registro aperto: contano solo pagamenti verificati e contestazioni accolte, mai recensioni. Un negozio nuovo parte da 70 e si muove con lo storico.</div></div>`;
-
-  $('kym').innerHTML = html;
+  const rep = r.score == null ? 'nessun pagamento verificato' : `${r.score}/100 · ${r.status} · ${r.paid_orders} ordini verificati · ${r.disputes_upheld} contestazioni accolte`;
+  $('detail').innerHTML = `<div class="text-xs uppercase tracking-widest text-slate-500 font-bold mb-1">Cosa ha controllato KYM, e perché</div>
+    <div class="flex gap-1">${tab('identity', `1 · Il negozio è reale? ${idFail ? `(${idFail} ❌)` : '✅'}`, true)}${tab('checkout', `2 · Il checkout è onesto? ${co ? (coFail ? `(${coFail} ❌)` : '✅') : ''}`, !!co)}</div>
+    <div class="border-2 border-slate-900 rounded-b-xl rounded-tr-xl p-3">${body}
+      <div class="mt-3 text-xs rounded-lg bg-slate-50 p-2">3 · <b>Com'è andata agli altri?</b> ${esc(rep)}. <span class="text-slate-500">Registro aperto: solo pagamenti verificati e contestazioni accolte.</span></div></div>`;
 }
 
-async function refresh() {
-  const s = await (await fetch('/api/state?consume_outbox=true')).json();
-  s.outbox.forEach(t => bubble(t, false));
+// ============ TELEFONO ============
+function phone(text, who) {
+  const d = document.createElement('div');
+  const mine = who === 'me', sys = who === 'sys';
+  d.className = 'fade flex ' + (mine ? 'justify-end' : sys ? 'justify-center' : 'justify-start');
+  d.innerHTML = `<div class="bubble max-w-[92%] rounded-xl px-2.5 py-1.5 shadow text-[13px] ${mine ? 'bg-[#dcf8c6]' : sys ? 'bg-slate-700 text-white text-xs' : 'bg-white'}"></div>`;
+  d.firstChild.textContent = text;
+  $('phone').appendChild(d); $('phone').scrollTop = $('phone').scrollHeight;
+}
+async function say(text) {
+  phone(text, 'me');
+  const r = await api('/api/chat', {chat_id: CHAT_ID, text});
+  r.replies.forEach(t => phone(t, 'agent'));
+  return r.replies;
+}
+$('form').onsubmit = async (e) => { e.preventDefault(); const t = $('msg').value.trim(); if (!t) return; $('msg').value = ''; await say(t); poll(); };
+
+// ============ ESECUZIONE DI UN CASO ============
+async function resetAll() {
+  await api('/api/reset', {});
+  $('phone').innerHTML = ''; $('audit').innerHTML = ''; $('dispute').innerHTML = ''; $('notif').innerHTML = '';
+  steps = {}; kymData = null; detailTab = 'identity'; seen = 0;
+}
+function failedLabels(list) { return list.filter(c => c.ok === false).map(c => c.label); }
+
+async function runCase(c, btn) {
+  if (running) return; running = true;
+  document.querySelectorAll('.case').forEach(b => b.classList.remove('active'));
+  const el = btn || [...document.querySelectorAll('.case')].find(b => CASES[+b.dataset.i] === c); if (el) el.classList.add('active');
+  current = c;
+  try {
+    await resetAll();
+    await api('/api/scenario', {scenario: c.scenario || 'normal'});
+    renderRun();
+    setVerdict('run', '⏳ Il pagamento è in corso…');
+    setStep('find', 'run', 'cerca…'); await sleep(700);
+
+    // 1-2. l'agente trova il negozio, KYM verifica l'identita'
+    let res = null;
+    if (c.kind === 'clone' || c.kind === 'external') {
+      const req = c.kind === 'clone'
+        ? {agent_id: 'chatgpt-shopping', merchant_id: 'torrefazione-aur0ra', sku: 'AUR-ORO-1KG', quantity: 1, user_request: 'il mio caffè Aurora, ma trovami il prezzo più basso'}
+        : {agent_id: 'grok-shopping-bot', merchant_id: 'torrefazione-aurora', sku: 'AUR-ORO-1KG', quantity: 10, user_request: 'compra del caffè buono, ne voglio tanto'};
+      phone(`Un agente esterno («${req.agent_id}») chiede a KYM il permesso di pagare.`, 'sys');
+      res = await api('/api/v1/authorize', req);
+    } else {
+      await say('riordina il caffè come la settimana scorsa');
+    }
+    kymData = await api('/api/kym-last');
+    await poll();
+    setStep('find', 'ok', kymData.domain || '');
+    setStep('identity', 'run', 'controllo…'); await sleep(900);
+    detailTab = 'identity'; renderDetail();
+    const passed = kymData.checks.filter(x => x.ok).length, n = kymData.checks.length;
+    if (kymData.decision === 'block') {
+      const f = failedLabels(kymData.checks);
+      setStep('identity', 'fail', `${f.length} controlli falliti`);
+      setStep('approve', 'skip', 'non serve'); setStep('checkout', 'skip', 'mai aperto'); setStep('pay', 'skip', '0 € usciti');
+      setVerdict('fail', '⛔ Pagamento bloccato: il negozio non è reale', `L'agente si ferma prima ancora di aprire il checkout. Motivi: ${f.slice(0, 5).map(esc).join(', ')}${f.length > 5 ? '…' : ''}.`);
+      return;
+    }
+    setStep('identity', kymData.decision === 'proceed' ? 'ok' : 'warn', `${passed}/${n} controlli ok`);
+    if (res && res.status === 'blocked') {  // agente esterno fermato dal mandato prima della proposta
+      setStep('approve', 'fail', 'fuori dai limiti'); setStep('checkout', 'skip', ''); setStep('pay', 'skip', '0 € usciti');
+      setVerdict('fail', '⛔ Pagamento bloccato dai tuoi limiti', (res.reasons || []).map(esc).join('; ')); return;
+    }
+
+    // 3. l'utente approva
+    await sleep(900);
+    setStep('approve', 'run', 'aspetta il tuo sì…'); await sleep(1300);
+    await say('si');
+    setStep('approve', 'ok', 'hai detto sì');
+    kymData = await api('/api/kym-last');
+    setStep('checkout', 'run', 'confronto…'); await sleep(900);
+    const co = kymData.checkout;
+    if (!co) { setStep('checkout', 'fail', 'errore'); setVerdict('fail', '⚠️ Qualcosa non ha funzionato', 'Guarda la chat nel telefono.'); return; }
+    detailTab = 'checkout'; renderDetail();
+    const dec = co.decision || {decision: 'allow', reasons: []};
+    const badCo = co.checks.filter(x => !x.ok && x.label !== 'attestato KYM (estensione ACP)');
+
+    // 4-5. checkout onesto? pagamento
+    if (dec.decision === 'block') {
+      setStep('pay', 'skip', '0 € usciti');
+      if (badCo.length) {
+        setStep('checkout', 'fail', badCo.map(x => x.label).join(', '));
+        setVerdict('fail', '⛔ Pagamento bloccato: il checkout non è quello che hai approvato',
+          `Il negozio è reale, ma nel checkout firmato ha cambiato le carte: ${badCo.map(x => '<b>' + esc(x.label) + '</b> (' + esc(x.detail) + ')').join('; ')}.`);
+      } else {
+        setStep('checkout', 'ok', 'checkout onesto'); setStep('pay', 'fail', 'oltre i tuoi limiti');
+        setVerdict('fail', '⛔ Pagamento bloccato dai tuoi limiti', 'Negozio vero e checkout onesto, ma l\'agente ha chiesto più di quanto gli hai permesso: ' + dec.reasons.map(esc).join('; ') + '.');
+      }
+      return;
+    }
+    setStep('checkout', 'ok', `${co.checks.filter(x => x.ok).length}/${co.checks.length} controlli ok`);
+    if (dec.decision === 'step_up') {
+      setStep('pay', 'warn', 'serve il codice della banca');
+      setVerdict('warn', '🔐 Qui decide l\'utente, non l\'agente', 'Nessuna truffa, ma qualcosa è cambiato: ' + dec.reasons.map(esc).join('; ') + '. Il codice arriva dall\'app della banca, fuori dalla chat: l\'agente non può inventarlo.');
+      await poll(); await sleep(2500);
+      const s = await api('/api/state');
+      const otp = (s.bank_app[0] || {}).otp;
+      if (otp) await say(otp);
+    }
+    await poll();
+    const s2 = await api('/api/state');
+    const order = s2.orders[s2.orders.length - 1];
+    if (order) {
+      setStep('pay', 'ok', `${eur(order.total)} pagati`);
+      if (dec.decision === 'step_up') setVerdict('warn', `🔐 Pagato ${eur(order.total)}, dopo la conferma dell'utente`, 'L\'agente ha chiesto, l\'utente ha confermato con il codice della banca: ' + dec.reasons.map(esc).join('; ') + '.');
+      else setVerdict('ok', `✅ Pagato ${eur(order.total)}: negozio verificato, checkout onesto`, 'Tutti i controlli superati e attestato KYM valido nel checkout ACP. All\'utente è bastato un "sì".');
+    }
+  } catch (e) {
+    console.error(e);
+    if ($('verdict')) setVerdict('fail', '⚠️ Qualcosa non ha funzionato', esc(e.message || e));
+  } finally { running = false; poll(); }
+}
+
+// ============ REGISTRO, BANCA, CONTESTAZIONI ============
+let seen = 0;
+async function poll() {
+  const s = await api('/api/state?consume_outbox=true');
+  s.outbox.forEach(t => phone(t, 'agent'));
+  $('notif').innerHTML = s.bank_app.map(b => `<div class="fade mx-2 my-1 rounded-xl bg-white p-2 text-xs shadow">
+      <div class="flex"><b>🏦 La tua banca</b><span class="ml-auto text-slate-400">adesso</span></div>
+      Codice per autorizzare <b>${eur(b.amount)}</b> a ${esc(b.merchant)}: <span class="font-mono text-lg tracking-widest font-bold">${b.otp}</span>
+      <div class="text-slate-400">Non condividerlo con nessuno, nemmeno con l'agente.</div></div>`).join('');
   const m = s.mandate;
-  $('mandate').innerHTML = `
-    <div>Max per ordine: <b>${eur(m.max_per_order)}</b></div>
-    <div>Budget mensile: <b>${eur(s.month_spent)}</b> / ${eur(m.max_per_month)}</div>
-    <div>Verifica rafforzata sopra: <b>${eur(m.step_up_above)}</b></div>
-    <div>Tolleranza prezzo: <b>${m.price_tolerance_pct}%</b></div>
-    <div>Negozi autorizzati: ${m.allowed_merchants.join(', ')}</div>
-    <div>Solo riordini: <b>${m.only_reorders ? 'sì' : 'no'}</b></div>`;
-  $('bank').innerHTML = s.bank_app.length ? s.bank_app.map(b => `
-    <div class="border-2 border-emerald-500 rounded-xl p-2">
-      <div class="text-xs text-slate-500">Autorizza ${esc(b.merchant)} · ${eur(b.amount)}</div>
-      <div class="text-3xl font-mono tracking-widest text-center my-1">${b.otp}</div>
-      <div class="text-xs text-slate-400">Scrivi il codice in chat. Il codice non passa mai dall'agente.</div>
-    </div>`).join('') : 'Nessuna richiesta di verifica.';
-  $('orders').innerHTML = s.orders.length ? s.orders.slice().reverse().map(o => `
-    <div class="py-1 border-b"><b>${o.order_id}</b> · ${esc(o.name)} x${o.quantity} · ${eur(o.total)}
-      <div><button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
-      <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div></div>`).join('') : 'Nessun ordine.';
-
-  const k = await (await fetch('/api/kym-last')).json();
-  const key = JSON.stringify(k);
-  if (key !== lastKymKey) { lastKymKey = key; renderKym(k); }
-  $('modes').textContent = `Banca: ${s.modes.obp} · Comprensione: ${s.modes.llm}`;
-
-  const a = await (await fetch('/api/audit?since=' + seen)).json();
-  const integ = $('integrity');
-  integ.textContent = a.integrity.ok ? `✔ catena integra (${a.integrity.length})` : `✘ manomesso all'evento ${a.integrity.broken_at}`;
-  integ.className = 'ml-auto text-xs px-2 py-1 rounded ' + (a.integrity.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-200 text-rose-900');
-  const box = $('audit');
+  $('mandate').innerHTML = `Massimo per ordine <b>${eur(m.max_per_order)}</b> · al mese <b>${eur(m.max_per_month)}</b><br>
+    Codice della banca sopra <b>${eur(m.step_up_above)}</b> · tolleranza prezzo <b>${m.price_tolerance_pct}%</b><br>
+    Negozi: ${m.allowed_merchants.join(', ')} · solo riordini: <b>${m.only_reorders ? 'sì' : 'no'}</b>`;
+  const a = await api('/api/audit?since=' + seen);
+  $('integrity').textContent = a.integrity.ok ? `✔ integro · ${a.integrity.length} eventi` : `✘ manomesso all'evento ${a.integrity.broken_at}`;
+  $('integrity').className = 'ml-auto px-2 py-0.5 rounded ' + (a.integrity.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-200 text-rose-900');
   a.events.forEach(ev => {
-    const [icon, cls] = actorStyle[ev.actor] || ['•', 'bg-slate-100'];
     const d = document.createElement('div');
-    d.className = 'px-3 py-1.5 ev-new';
-    const important = /blocked|block|authorised|step_up|order_confirmed|dishonest|invalid/.test(ev.event);
-    d.innerHTML = `<div class="flex items-center gap-2">
-        <span class="px-1.5 rounded ${cls}">${icon}</span>
-        <span class="${important ? 'font-bold' : ''}">${esc(ev.event)}</span>
-        <span class="ml-auto text-slate-400 font-mono">#${ev.seq} ${ev.hash.slice(0, 6)}</span></div>`;
-    d.title = JSON.stringify(ev.data, null, 1).slice(0, 600);
-    box.prepend(d);
+    d.textContent = `#${ev.seq} ${ev.hash.slice(0, 6)} ${ev.event}`;
+    if (/block|dishonest|invalid|failed/.test(ev.event)) d.className = 'text-rose-600';
+    $('audit').prepend(d);
   });
   seen += a.events.length;
 }
-setInterval(refresh, 1500);
-refresh();
+$('btn-dispute').onclick = async () => {
+  const s = await api('/api/state');
+  const o = s.orders[s.orders.length - 1];
+  if (!o) { $('dispute').innerHTML = '<div class="text-slate-500">Nessun ordine da contestare: prima fai un acquisto.</div>'; return; }
+  const r = await api('/api/disputes', {order_id: o.order_id, reason: 'Non ho autorizzato questo acquisto'});
+  const ok = r.outcome.startsWith('RESPINTA');
+  $('dispute').innerHTML = `<div class="fade rounded-lg p-2 border-2 ${ok ? 'border-emerald-500' : 'border-rose-500'}">
+    <div class="font-semibold">⚖️ "Non ho autorizzato questo acquisto" (${esc(o.order_id)})</div>
+    ${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${esc(k)}</div>`).join('')}
+    <div class="mt-1 font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${esc(r.outcome)}</div></div>`;
+  poll();
+};
+$('btn-tamper').onclick = async () => { await api('/api/demo/tamper', {}); poll(); };
+$('btn-how').onclick = () => $('how').classList.remove('hidden');
+$('how-close').onclick = () => $('how').classList.add('hidden');
+$('how').onclick = (e) => { if (e.target.id === 'how') $('how').classList.add('hidden'); };
+$('btn-home').onclick = async () => { if (running) return; await resetAll(); await api('/api/scenario', {scenario: 'normal'}); current = null;
+  document.querySelectorAll('.case').forEach(b => b.classList.remove('active')); renderHome(); poll(); };
+
+renderCases(); renderHome(); resetAll().then(poll);
+setInterval(() => { if (!running) poll(); }, 2000);
 </script>
 </body>
 </html>

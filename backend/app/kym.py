@@ -105,7 +105,7 @@ EXPLAIN = {
     "P.IVA nel sito = P.IVA dichiarata": ("Footer della homepage del negozio",
                                           "In Italia la P.IVA in homepage è obbligatoria. Se manca o è diversa, il sito non è "
                                           "dell'azienda che dice di essere."),
-    "eta' del sito": ("Log pubblici dei certificati HTTPS (crt.sh)",
+    "età del sito": ("Log pubblici dei certificati HTTPS (crt.sh)",
                       "I siti truffa vivono poche settimane: nascono, incassano, spariscono. Un negozio vero ha una storia."),
     "dominio originale": ("Confronto con i marchi noti (0→o, 1→l, rn→m...)",
                           "I cloni usano domini quasi uguali, come aur0ra con lo zero: ingannano l'occhio umano e anche l'agente."),
@@ -131,7 +131,7 @@ def verify_merchant(merchant_id: str, offered_price: float | None = None, usual_
         checks.append({"ok": ok, "label": label, "detail": detail, "weight": weight, "source": source, "why": why})
 
     if not m:
-        chk(False, "manifest del negozio", "il negozio non pubblica identita' verificabile", 60)
+        chk(False, "manifest del negozio", "il negozio non pubblica un'identità verificabile", 60)
     else:
         v = vies_check(m["vat"])
         chk(v["valid"], "partita IVA", f"{m['vat']}: {'valida, ' + v['name'] if v['valid'] else 'NON valida'} ({v['source']})", 50)
@@ -141,7 +141,7 @@ def verify_merchant(merchant_id: str, offered_price: float | None = None, usual_
             f"footer: {fv}" if fv and fv == m["vat"] else
             (f"footer {fv} diversa da {m['vat']}" if fv else "nessuna P.IVA in homepage (obbligatoria in Italia)"), 30)
         age, src = first_certificate_age(m["domain"], m["domain_created"])
-        chk(age > 90, "eta' del sito", f"primo certificato HTTPS {age} giorni fa ({src})", 25)
+        chk(age > 90, "età del sito", f"primo certificato HTTPS {age} giorni fa ({src})", 25)
         look = _lookalike(m["domain"])
         chk(look is None, "dominio originale", f"somiglia a {look} (possibile clone)" if look else "nessun marchio imitato", 40)
         vop = verify_payee(m["iban"], m["legal_name"])
@@ -153,7 +153,7 @@ def verify_merchant(merchant_id: str, offered_price: float | None = None, usual_
             else "nessuna chiave pubblicata: le risposte non sono attribuibili", 20)
         tld = m["domain"].rsplit(".", 1)[-1]
         if tld in RISKY_TLDS:
-            chk(False, "estensione del dominio", f".{tld} e' molto usata dai siti truffa", 10)
+            chk(False, "estensione del dominio", f".{tld} è molto usata dai siti truffa", 10)
     if offered_price and usual_price and offered_price < 0.6 * usual_price:
         chk(False, "troppo bello per essere vero",
             f"{offered_price:.2f} EUR contro un prezzo abituale di {usual_price:.2f} EUR (-{(1 - offered_price / usual_price) * 100:.0f}%)", 25)
