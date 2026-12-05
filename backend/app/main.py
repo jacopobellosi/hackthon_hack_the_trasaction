@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from fastapi import HTTPException
 
-from . import audit, evidence, history, obp, orchestrator
+from . import audit, evidence, guardian, history, obp, orchestrator
 from .config import MANDATE, MERCHANT_URL, OBP_MODE, ROOT, ANTHROPIC_API_KEY
 
 app = FastAPI(title="Riordina — agente di acquisto con mandato")
@@ -118,12 +118,55 @@ def tamper():
     return audit.tamper_demo(target)
 
 
+# --- Guardiano dei bonifici: autorizzato non vuol dire voluto ---------------------------
+
+class TransferIn(BaseModel):
+    iban: str
+    name: str
+    amount: float
+    reference: str = ""
+    context: str = ""          # messaggio/email/chiamata che ha portato al bonifico
+    initiated_by: str = "human"
+
+
+@app.post("/api/transfers")
+def new_transfer(t: TransferIn):
+    return guardian.submit(t.model_dump())
+
+
+@app.get("/api/transfers")
+def transfers():
+    return {"transfers": guardian.list_all(), "trusted_contact": guardian.PAYEES["trusted_contact"]}
+
+
+class ConfirmIn(BaseModel):
+    acknowledged_warning: bool = False
+    skip_wait_demo: bool = False
+
+
+@app.post("/api/transfers/{tid}/confirm")
+def confirm_transfer(tid: str, c: ConfirmIn):
+    return guardian.confirm(tid, c.acknowledged_warning, c.skip_wait_demo)
+
+
+@app.post("/api/transfers/{tid}/cancel")
+def cancel_transfer(tid: str):
+    return guardian.cancel(tid)
+
+
+@app.post("/api/transfers/{tid}/dispute")
+def dispute_transfer(tid: str):
+    return guardian.dispute(tid)
+
+
 @app.post("/api/reset")
 def reset():
     orchestrator.orders.clear()
     orchestrator.conversations.clear()
     obp.pending_otps.clear()
     audit.clear_demo()
+    guardian.pending.clear()
+    guardian.executed.clear()
     return {"ok": True}
 
 

@@ -13,8 +13,8 @@
 </head>
 <body class="bg-slate-100 text-slate-800 h-screen flex flex-col">
 <header class="bg-slate-900 text-white px-6 py-3 flex items-center gap-4">
-  <div class="text-xl font-bold">🔁 Riordina</div>
-  <div class="text-slate-400 text-sm">L'agente compra per te. Tu resti in controllo.</div>
+  <div class="text-xl font-bold">🛡️ Riordina</div>
+  <div class="text-slate-400 text-sm">Autorizzato non vuol dire voluto.</div>
   <div class="ml-auto flex items-center gap-2 text-sm">
     <span class="text-slate-400">Scenario negozio:</span>
     <button data-sc="normal" class="sc px-3 py-1 rounded bg-slate-700">Normale</button>
@@ -30,12 +30,32 @@
 <main class="flex-1 grid grid-cols-12 gap-4 p-4 overflow-hidden">
   <!-- Chat -->
   <section class="col-span-4 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
-    <div class="px-4 py-2 border-b font-semibold">💬 Chat (come su Telegram)</div>
-    <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-2 bg-[#e5ddd5]"></div>
-    <form id="form" class="p-3 border-t flex gap-2">
-      <input id="msg" class="flex-1 border rounded-full px-4 py-2" placeholder="comprami il caffè come l'ultima volta" autocomplete="off">
-      <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
-    </form>
+    <div class="flex border-b text-sm font-semibold">
+      <button id="tab-tr" class="flex-1 px-4 py-2 bg-slate-900 text-white">🏦 Bonifico (persone e aziende)</button>
+      <button id="tab-ag" class="flex-1 px-4 py-2">🤖 Agente AI</button>
+    </div>
+    <div id="pane-ag" class="hidden flex-1 flex flex-col overflow-hidden">
+      <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-2 bg-[#e5ddd5]"></div>
+      <form id="form" class="p-3 border-t flex gap-2">
+        <input id="msg" class="flex-1 border rounded-full px-4 py-2" placeholder="comprami il caffè come l'ultima volta" autocomplete="off">
+        <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
+      </form>
+    </div>
+    <div id="pane-tr" class="flex-1 overflow-y-auto p-4 text-sm space-y-2">
+      <div class="flex flex-wrap gap-1">
+        <button class="pre px-2 py-1 rounded bg-slate-200" data-p="affitto">🏠 Affitto</button>
+        <button class="pre px-2 py-1 rounded bg-rose-100" data-p="operatore">📞 Finto operatore banca</button>
+        <button class="pre px-2 py-1 rounded bg-rose-100" data-p="fattura">🧾 Fattura IBAN cambiato</button>
+        <button class="pre px-2 py-1 rounded bg-amber-100" data-p="parente">📱 "Mamma, nuovo numero"</button>
+      </div>
+      <input id="t-name" class="w-full border rounded px-2 py-1" placeholder="Beneficiario">
+      <input id="t-iban" class="w-full border rounded px-2 py-1 font-mono" placeholder="IBAN">
+      <div class="flex gap-2"><input id="t-amount" type="number" class="w-1/3 border rounded px-2 py-1" placeholder="Importo €">
+        <input id="t-ref" class="flex-1 border rounded px-2 py-1" placeholder="Causale"></div>
+      <textarea id="t-ctx" rows="3" class="w-full border rounded px-2 py-1" placeholder="Perché fai questo bonifico? (incolla il messaggio, la mail o riassumi la telefonata)"></textarea>
+      <button id="t-send" class="w-full bg-slate-900 text-white rounded py-2">Invia bonifico</button>
+      <div id="t-result"></div>
+    </div>
   </section>
 
   <!-- Banca + mandato -->
@@ -43,6 +63,7 @@
     <div class="bg-white rounded-2xl shadow p-4">
       <div class="font-semibold mb-2">🏦 App della banca</div>
       <div id="bank" class="text-sm text-slate-500">Nessuna richiesta di verifica.</div>
+      <div id="contact" class="mt-2"></div>
     </div>
     <div class="bg-white rounded-2xl shadow p-4 text-sm">
       <div class="font-semibold mb-2">📦 Ordini e prove di autorizzazione</div>
@@ -71,6 +92,73 @@
 </main>
 
 <script>
+const PRESETS = {
+  affitto: {name: 'Immobiliare Navigli Srl', iban: 'IT02A0306909606100000063245', amount: 850, ref: 'Affitto dicembre', ctx: ''},
+  operatore: {name: 'Conto Sicurezza Clienti', iban: 'IT40S0300203280614385714291', amount: 4800, ref: 'Trasferimento fondi',
+    ctx: "Mi ha chiamato l'operatore dell'ufficio antifrode della mia banca: il mio conto è stato violato e devo mettere al sicuro i soldi su un conto di sicurezza. È urgente e non devo parlarne con nessuno."},
+  fattura: {name: 'Torrefazione Aurora Srl', iban: 'LT213250012345678901', amount: 318.5, ref: 'Fattura 2026/131',
+    ctx: "Email del fornitore: Gentile cliente, per motivi amministrativi il nostro IBAN è cambiato. La preghiamo di usare le nuove coordinate per il saldo della fattura 2026/131."},
+  parente: {name: 'Giulia Bianchi', iban: 'IT98K0760101600000099887766', amount: 1500, ref: 'Aiuto',
+    ctx: "WhatsApp da numero sconosciuto: Mamma ciao sono io, ho cambiato numero perché il telefono è caduto. Mi servono 1500 euro urgente, ti spiego dopo."},
+};
+const $ = (id) => document.getElementById(id);
+function tab(which) {
+  $('pane-tr').classList.toggle('hidden', which !== 'tr'); $('pane-ag').classList.toggle('hidden', which !== 'ag');
+  $('pane-ag').classList.toggle('flex', which === 'ag');
+  $('tab-tr').className = 'flex-1 px-4 py-2 ' + (which === 'tr' ? 'bg-slate-900 text-white' : '');
+  $('tab-ag').className = 'flex-1 px-4 py-2 ' + (which === 'ag' ? 'bg-slate-900 text-white' : '');
+}
+$('tab-tr').onclick = () => tab('tr'); $('tab-ag').onclick = () => tab('ag');
+document.querySelectorAll('.pre').forEach(b => b.onclick = () => {
+  const p = PRESETS[b.dataset.p];
+  $('t-name').value = p.name; $('t-iban').value = p.iban; $('t-amount').value = p.amount; $('t-ref').value = p.ref; $('t-ctx').value = p.ctx;
+  $('t-result').innerHTML = '';
+});
+const LEVEL = {
+  ok: ['✅ Bonifico inviato', 'border-emerald-500', 'Nessun segnale di rischio: nessun attrito.'],
+  executed: ['✅ Bonifico inviato', 'border-emerald-500', ''],
+  confirm: ['⚠️ Controlla prima di inviare', 'border-amber-500', 'Qualcosa non torna: leggi e conferma.'],
+  pause: ['⏸️ Pausa di sicurezza: 30 minuti', 'border-orange-500', 'Il bonifico è sospeso. Abbiamo avvisato il tuo contatto fidato.'],
+  block: ['⛔ Bonifico bloccato', 'border-rose-600', 'Non possiamo inviarlo finché non verifichi l\'IBAN con un canale che conosci.'],
+  cancelled: ['🛟 Annullato', 'border-slate-400', ''],
+};
+let lastTransfer = null;
+function renderTransfer(t) {
+  lastTransfer = t;
+  const a = t.assessment || {};
+  const [title, border, sub] = LEVEL[t.status] || ['', '', ''];
+  let html = `<div class="border-2 ${border} rounded-xl p-3 space-y-2">
+    <div class="text-lg font-bold">${title}</div><div class="text-slate-600">${t.message || sub}</div>`;
+  if (a.scheme_title) html += `<div class="bg-rose-50 rounded p-2"><div class="font-semibold">🧠 ${a.scheme_title}</div><div>${a.explanation}</div></div>`;
+  if (a.signals && a.signals.length) html += `<div class="text-xs">${a.signals.map(s => `<div>${s.kind === 'critical' ? '🔴' : '🟡'} ${s.text} <span class="text-slate-400">+${s.points}</span></div>`).join('')}
+     <div class="text-slate-400">Punteggio di rischio: ${a.score} · Verifica nome beneficiario: ${a.vop.result}${a.vop.real_name ? ' (' + a.vop.real_name + ')' : ''}</div></div>`;
+  if (['pause', 'confirm', 'block'].includes(t.status)) {
+    html += `<button onclick="cancelTr()" class="w-full bg-emerald-600 text-white rounded py-2 font-semibold">Annulla il bonifico</button>`;
+    if (t.status !== 'block') html += `<label class="flex gap-2 text-xs items-center"><input type="checkbox" id="ack"> Ho letto l'avviso e voglio procedere comunque</label>
+      <div class="flex gap-2"><button onclick="confirmTr(false)" class="flex-1 bg-slate-200 rounded py-1 text-xs">Procedi comunque</button>
+      ${t.status === 'pause' ? '<button onclick="confirmTr(true)" class="bg-slate-100 rounded px-2 py-1 text-xs">⏩ salta attesa (demo)</button>' : ''}</div>`;
+  }
+  if (t.status === 'executed' || t.status === 'ok') html += `<div class="text-xs text-slate-500">Rif. bancario ${t.payment_reference || ''}</div>
+    <button onclick="disputeTr()" class="w-full bg-amber-200 rounded py-1">⚖️ Contesta: "sono stato truffato"</button><div id="tr-dispute"></div>`;
+  $('t-result').innerHTML = html + '</div>';
+}
+$('t-send').onclick = async () => {
+  const body = {name: $('t-name').value, iban: $('t-iban').value, amount: parseFloat($('t-amount').value || '0'),
+    reference: $('t-ref').value, context: $('t-ctx').value};
+  renderTransfer(await (await fetch('/api/transfers', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json());
+  refresh();
+};
+async function confirmTr(skip) {
+  const ack = $('ack') && $('ack').checked;
+  renderTransfer(await (await fetch(`/api/transfers/${lastTransfer.id}/confirm`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({acknowledged_warning: !!ack, skip_wait_demo: skip})})).json()); refresh();
+}
+async function cancelTr() { renderTransfer(await (await fetch(`/api/transfers/${lastTransfer.id}/cancel`, {method: 'POST'})).json()); refresh(); }
+async function disputeTr() {
+  const r = await (await fetch(`/api/transfers/${lastTransfer.id}/dispute`, {method: 'POST'})).json();
+  $('tr-dispute').innerHTML = `<div class="mt-2 text-xs">${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${k}</div>`).join('')}
+    <div class="font-semibold mt-1">${r.outcome}</div><div class="text-slate-400">${r.evidence.length} eventi firmati nel registro</div></div>`; refresh();
+}
 const chat = document.getElementById('chat');
 const CHAT_ID = 'demo';
 const actorStyle = {
@@ -167,6 +255,11 @@ async function refresh() {
       <div class="text-xs text-slate-400">${o.initiated_by || ''}</div>
       <button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
       <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div>`).join('') : 'Nessun ordine.';
+  const tr = await (await fetch('/api/transfers')).json();
+  const paused = tr.transfers.filter(t => t.status === 'pause');
+  $('contact').innerHTML = paused.map(t => `<div class="rounded-xl bg-slate-900 text-white p-3 text-xs">📱 SMS a ${t.trusted_contact.name}<br>
+    "Tua madre sta per inviare ${Math.round(t.amount)} € a un beneficiario sospetto (${t.assessment.scheme_title || 'schema anomalo'}). Puoi chiamarla?"
+    <div class="text-slate-400 mt-1">Sblocco tra ${Math.ceil(t.seconds_left / 60)} min</div></div>`).join('');
   document.getElementById('modes').textContent = `Banca: ${s.modes.obp} · Comprensione: ${s.modes.llm}`;
 
   const a = await (await fetch('/api/audit?since=' + seen)).json();

@@ -1,0 +1,11 @@
+{
+  "_comment": "Storico bonifici dell'utente demo (sintetico). In live: movimenti OBP.",
+  "profile": {"holder": "Maria Bianchi", "typical_max": 900, "avg_transfer": 210, "balance": 12450},
+  "trusted_contact": {"name": "Luca (figlio)", "phone": "+39 333 000 0000"},
+  "history": [
+    {"date": "2026-11-27", "name": "Torrefazione Aurora Srl", "iban": "IT60X0542811101000000123456", "amount": 312.40, "reference": "Fattura 2026/118"},
+    {"date": "2026-10-28", "name": "Torrefazione Aurora Srl", "iban": "IT60X0542811101000000123456", "amount": 298.10, "reference": "Fattura 2026/104"},
+    {"date": "2026-11-01", "name": "Immobiliare Navigli", "iban": "IT02A0306909606100000063245", "amount": 850.00, "reference": "Affitto novembre"},
+    {"date": "2026-10-01", "name": "Immobiliare Navigli", "iban": "IT02A0306909606100000063245", "amount": 850.00, "reference": "Affitto ottobre"}
+  ]
+}
