@@ -1,0 +1,17 @@
+{
+  "_comment": "Registro dei merchant verificati. public_key viene scritta da merchant/app.py al primo avvio (data/merchant_keys/). payee_account = conto OBP su cui il merchant ha diritto a ricevere.",
+  "torrefazione-aurora": {
+    "name": "Torrefazione Aurora",
+    "endpoint": "http://localhost:8001",
+    "payee_bank_id": "gh.29.uk",
+    "payee_account_id": "aurora-merchant-account",
+    "public_key_file": "data/merchant_keys/torrefazione-aurora.pub"
+  },
+  "crocchette-felici": {
+    "name": "Crocchette Felici",
+    "endpoint": "http://localhost:8001",
+    "payee_bank_id": "gh.29.uk",
+    "payee_account_id": "crocchette-merchant-account",
+    "public_key_file": "data/merchant_keys/crocchette-felici.pub"
+  }
+}

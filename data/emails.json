@@ -1,0 +1,41 @@
+[
+  {
+    "id": "mail-001",
+    "from": "ordini@torrefazione-aurora.it",
+    "subject": "Conferma ordine #A-10422 - Torrefazione Aurora",
+    "date": "2026-11-28",
+    "body": "Grazie per il tuo ordine! Articolo: Caffe in grani Aurora Miscela Oro 1kg x1. Totale: 18,90 EUR. Pagato con carta. Spedizione 2-3 giorni.",
+    "merchant_id": "torrefazione-aurora",
+    "sku": "AUR-ORO-1KG",
+    "product": "Caffe in grani Aurora Miscela Oro 1kg",
+    "quantity": 1,
+    "unit_price": 18.90,
+    "currency": "EUR"
+  },
+  {
+    "id": "mail-002",
+    "from": "ordini@torrefazione-aurora.it",
+    "subject": "Conferma ordine #A-09981 - Torrefazione Aurora",
+    "date": "2026-10-29",
+    "body": "Articolo: Caffe in grani Aurora Miscela Oro 1kg x1. Totale: 18,90 EUR.",
+    "merchant_id": "torrefazione-aurora",
+    "sku": "AUR-ORO-1KG",
+    "product": "Caffe in grani Aurora Miscela Oro 1kg",
+    "quantity": 1,
+    "unit_price": 18.90,
+    "currency": "EUR"
+  },
+  {
+    "id": "mail-003",
+    "from": "shop@crocchette-felici.it",
+    "subject": "Il tuo ordine e' stato spedito",
+    "date": "2026-11-20",
+    "body": "Crocchette Gatto Sterilizzato Salmone 3kg x1 - 24,50 EUR",
+    "merchant_id": "crocchette-felici",
+    "sku": "CF-STER-3KG",
+    "product": "Crocchette Gatto Sterilizzato Salmone 3kg",
+    "quantity": 1,
+    "unit_price": 24.50,
+    "currency": "EUR"
+  }
+]

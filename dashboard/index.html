@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riordina — agente di acquisto con mandato</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .bubble { white-space: pre-wrap; }
+  .ev-new { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: #fef3c7; } to { background: transparent; } }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col">
+<header class="bg-slate-900 text-white px-6 py-3 flex items-center gap-4">
+  <div class="text-xl font-bold">🔁 Riordina</div>
+  <div class="text-slate-400 text-sm">L'agente compra per te. Tu resti in controllo.</div>
+  <div class="ml-auto flex items-center gap-2 text-sm">
+    <span class="text-slate-400">Scenario negozio:</span>
+    <button data-sc="normal" class="sc px-3 py-1 rounded bg-slate-700">Normale</button>
+    <button data-sc="price_up" class="sc px-3 py-1 rounded bg-slate-700">Prezzo +30%</button>
+    <button data-sc="sold_out" class="sc px-3 py-1 rounded bg-slate-700">Esaurito</button>
+    <button data-sc="attack" class="sc px-3 py-1 rounded bg-slate-700">🦹 Attacco</button>
+    <button id="reset" class="px-3 py-1 rounded bg-slate-600">Reset</button>
+  </div>
+</header>
+
+<main class="flex-1 grid grid-cols-12 gap-4 p-4 overflow-hidden">
+  <!-- Chat -->
+  <section class="col-span-4 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
+    <div class="px-4 py-2 border-b font-semibold">💬 Chat (come su Telegram)</div>
+    <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-2 bg-[#e5ddd5]"></div>
+    <form id="form" class="p-3 border-t flex gap-2">
+      <input id="msg" class="flex-1 border rounded-full px-4 py-2" placeholder="comprami il caffè come l'ultima volta" autocomplete="off">
+      <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
+    </form>
+  </section>
+
+  <!-- Banca + mandato -->
+  <section class="col-span-3 flex flex-col gap-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow p-4">
+      <div class="font-semibold mb-2">🏦 App della banca</div>
+      <div id="bank" class="text-sm text-slate-500">Nessuna richiesta di verifica.</div>
+    </div>
+    <div class="bg-white rounded-2xl shadow p-4 text-sm">
+      <div class="font-semibold mb-2">📜 Mandato all'agente</div>
+      <div id="mandate"></div>
+    </div>
+    <div class="bg-white rounded-2xl shadow p-4 text-sm">
+      <div class="font-semibold mb-2">🔁 Acquisti ricorrenti (dalle ricevute)</div>
+      <div id="recurring"></div>
+    </div>
+    <div class="text-xs text-slate-400" id="modes"></div>
+  </section>
+
+  <!-- Audit -->
+  <section class="col-span-5 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
+    <div class="px-4 py-2 border-b font-semibold flex items-center">
+      🧾 Registro delle autorizzazioni
+      <span id="integrity" class="ml-auto text-xs px-2 py-1 rounded"></span>
+    </div>
+    <div id="audit" class="flex-1 overflow-y-auto divide-y text-sm"></div>
+  </section>
+</main>
+
+<script>
+const chat = document.getElementById('chat');
+const CHAT_ID = 'demo';
+const actorStyle = {
+  user: ['👤', 'bg-blue-100 text-blue-800'],
+  agent: ['🤖', 'bg-violet-100 text-violet-800'],
+  merchant: ['🏪', 'bg-amber-100 text-amber-800'],
+  policy: ['🛡️', 'bg-rose-100 text-rose-800'],
+  bank: ['🏦', 'bg-emerald-100 text-emerald-800'],
+};
+let seen = 0;
+
+function bubble(text, mine) {
+  const d = document.createElement('div');
+  d.className = 'flex ' + (mine ? 'justify-end' : 'justify-start');
+  d.innerHTML = `<div class="bubble max-w-[85%] rounded-xl px-3 py-2 shadow text-sm ${mine ? 'bg-[#dcf8c6]' : 'bg-white'}"></div>`;
+  d.firstChild.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+document.getElementById('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('msg');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  bubble(text, true);
+  const r = await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({chat_id: CHAT_ID, text})});
+  (await r.json()).replies.forEach(t => bubble(t, false));
+  refresh();
+};
+
+document.querySelectorAll('.sc').forEach(b => b.onclick = async () => {
+  await fetch('/api/scenario', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({scenario: b.dataset.sc})});
+  document.querySelectorAll('.sc').forEach(x => x.classList.replace('bg-amber-500', 'bg-slate-700'));
+  b.classList.replace('bg-slate-700', 'bg-amber-500');
+});
+document.getElementById('reset').onclick = async () => {
+  await fetch('/api/reset', {method: 'POST'}); chat.innerHTML = ''; refresh();
+};
+
+function eur(x) { return x.toFixed(2).replace('.', ',') + ' €'; }
+
+async function refresh() {
+  const s = await (await fetch('/api/state')).json();
+  const m = s.mandate;
+  document.getElementById('mandate').innerHTML = `
+    <div>Max per ordine: <b>${eur(m.max_per_order)}</b></div>
+    <div>Budget mensile: <b>${eur(s.month_spent)}</b> / ${eur(m.max_per_month)}</div>
+    <div class="w-full bg-slate-200 rounded h-2 my-1"><div class="bg-emerald-500 h-2 rounded" style="width:${Math.min(100, s.month_spent / m.max_per_month * 100)}%"></div></div>
+    <div>Verifica rafforzata sopra: <b>${eur(m.step_up_above)}</b></div>
+    <div>Tolleranza prezzo: <b>${m.price_tolerance_pct}%</b></div>
+    <div>Negozi autorizzati: ${m.allowed_merchants.join(', ')}</div>
+    <div>Solo riordini di acquisti già fatti: <b>${m.only_reorders ? 'sì' : 'no'}</b></div>`;
+  document.getElementById('recurring').innerHTML = s.recurring.map(r =>
+    `<div class="py-1">☕ ${r.product}<br><span class="text-slate-500">${r.count} acquisti${r.every_days ? ', ogni ~' + r.every_days + ' giorni' : ''} · ultimo ${r.last}</span></div>`).join('');
+  document.getElementById('bank').innerHTML = s.bank_app.length ? s.bank_app.map(b => `
+    <div class="border-2 border-emerald-500 rounded-xl p-3">
+      <div>Richiesta di autorizzazione</div>
+      <div class="text-slate-500">${b.merchant} · ${eur(b.amount)}</div>
+      <div class="text-3xl font-mono tracking-widest text-center my-2">${b.otp}</div>
+      <div class="text-xs text-slate-400">Scrivi questo codice nella chat per autorizzare. Il codice non passa mai dalla chat.</div>
+    </div>`).join('') : 'Nessuna richiesta di verifica.';
+  document.getElementById('modes').textContent = `Banca: ${s.modes.obp} · Comprensione: ${s.modes.llm}`;
+
+  const a = await (await fetch('/api/audit?since=' + seen)).json();
+  const integ = document.getElementById('integrity');
+  integ.textContent = a.integrity.ok ? `✔ catena integra (${a.integrity.length} eventi)` : `✘ manomesso all'evento ${a.integrity.broken_at}`;
+  integ.className = 'ml-auto text-xs px-2 py-1 rounded ' + (a.integrity.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-200 text-rose-900');
+  const box = document.getElementById('audit');
+  a.events.forEach(ev => {
+    const [icon, cls] = actorStyle[ev.actor] || ['•', 'bg-slate-100'];
+    const d = document.createElement('div');
+    d.className = 'px-4 py-2 ev-new';
+    const important = /blocked|decision_block|authorised|step_up|order_confirmed/.test(ev.event);
+    d.innerHTML = `<div class="flex items-center gap-2">
+        <span class="px-2 rounded text-xs ${cls}">${icon} ${ev.actor}</span>
+        <span class="${important ? 'font-bold' : ''}">${ev.event}</span>
+        <span class="ml-auto text-xs text-slate-400 font-mono">#${ev.seq} ${ev.hash.slice(0, 8)}</span></div>
+      <pre class="text-xs text-slate-500 whitespace-pre-wrap mt-1"></pre>`;
+    d.querySelector('pre').textContent = JSON.stringify(ev.data, null, 0).slice(0, 400);
+    box.prepend(d);
+  });
+  seen += a.events.length;
+}
+setInterval(refresh, 1500);
+refresh();
+</script>
+</body>
+</html>

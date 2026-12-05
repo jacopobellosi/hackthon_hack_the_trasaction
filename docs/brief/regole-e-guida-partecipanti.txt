@@ -1,0 +1,126 @@
+
+Stripe Community
+Home
+Events
+Communities
+Lead a community
+Search
+Search
+Sign in
+Communities
+/
+Milan
+/
+Discussion
+/
+Post
+L
+Luca
+Nov 27, 2026
+🚀 HACK THE TRANSACTION — Rules & Participant Guide
+Edited at Yesterday 09:46 AM
+Milan
+Joining us for Hack the Transaction? Here’s everything you need to prepare for a day of building, experimenting and meeting fellow developers.
+﻿
+📅 Saturday, 5 December 2026 
+📍 JoinUs — Via Pompeo Leoni 1, Milan
+🕘 09:00–18:00 CET, with live demos and awards from 16:00–18:00
+We’re bringing together approximately 50 developers, AI engineers, students, designers and fintech enthusiasts to explore one shared theme: Cyber Risk, Payments & Commerce.
+🎯 What should we build?
+Build a product or workflow that makes digital transactions more useful, secure and trustworthy.
+Here are some questions to get you started:
+How can we make splitting and settling shared costs—rent, trips or society events—easier and safer?
+How can an AI agent shop and pay on someone’s behalf while that person stays in control of purchases and spending?
+How can we verify that a transaction reflects what the user actually wants?
+How can we distinguish a human from an AI agent and treat each appropriately?
+How can we catch fraud while keeping verification proportionate to the risk?
+How can we create a clear record of who authorised a transaction, or help someone understand a suspicious pattern?
+Choose one question, combine several, or bring your own idea within the shared theme.
+⚡ Teams, prototypes & practical rules
+1. Teams of up to five people
+Come with an existing team or join individually and find teammates during the morning introduction. Developers, designers, product thinkers and people with fintech or cybersecurity knowledge are all welcome.
+2. Aim for a working demonstration
+Working code and an end-to-end prototype are strongly encouraged. Focus on a clear problem and a practical demonstration of how your solution addresses it.
+You could explore AI agents, payment APIs, open banking, digital identity or fraud-prevention tools—depending on what your idea needs.
+3. Use test environments and data
+Use the Open Bank Project sandbox (or create your own if you prefer) to simulated transaction initiation, account opening and much more. Check out the OBP guide  here . Do not use production credentials or real customer information. 
+4. Prepare for the final showcase
+The planned 15:45–16:00 window is for final submissions and demo preparation. Live team demos and jury Q&A begin at 16:00.
+Be ready to explain the problem, demonstrate your solution and show how it addresses trust, security or user control in max 7 minutes.
+Detailed submission instructions, demo slot and final participation terms will be shared separately.
+🏆 What will the judges look for?
+The planned judging criteria cover:
+Technical execution: How well does the prototype work?
+Relevance: How does it connect cyber risk, payments and commerce?
+Security and trust: How does it handle consent, privacy, identity or fraud risk?
+Practical impact and originality: Does it solve a meaningful problem in a useful way?
+Demo clarity: Can the team clearly show and explain its solution?
+The final judging format will be announced on Saturday at 09:00. Our jury brings together seasoned practitioners from across the tech industry and the fintech sector. Winning teams will receive cash prizes, platform credits, and potential incubation opportunities.
+📅 Planned agenda
+All times are CET / Milan time.
+09:00–09:30:  Welcome, challenge briefing, technical introduction and team formation
+9:30–13:00: Hacking and mentoring
+13:00–14:00: Lunch and networking
+14:00–15:45: Final development and mentoring
+15:45–16:00: Final submissions and demo preparation
+16:00–17:15: Live demos and jury Q&A
+17:15–17:40: Expert discussion and jury deliberation
+17:40–18:00: Awards and closing remarks
+💻 Join our office hours
+Tuesday, 1 December at 17:00 CET
+Join us before the hackathon to discuss the challenge, ask questions and prepare for the day.
+Join  here .
+✅ Confirm your spot
+We are full, if you registered through Luma, you must also register on Stripe Community to confirm your participation.
+👉 IF YOU ARE REGISTERED AND CONFIRMED BUT PLAN TO NOT ATTEND, PLEASE CANCEL YOUR REGISTRATION ASAP  —> Confirm your spot on Stripe Community ﻿
+﻿
+Bring your laptop and charger, plus an idea you’d like to explore. Participant updates will be sent by email.
+Questions? Contact luca.borella@algoritmica.ai
+﻿
+See you in Milan! Let’s hack the transaction! ⚡
+# Agentic commerce
+# Risk & fraud management
+# Year-end celebration
+Like
+user's Avatar
+2
+user's Avatar
+1
+0 comments
+Popular
+avatar
+﻿
+S
+Why should you join the Stripe Dhaka Community?
+# Guides
+# Networking
+# Payment integration
+Dhaka
+Like
+2
+user's Avatar
+1
+M
+October 14 recap: Map the money before you build embedded payments
+# Build with Stripe Community
+# Stripe Connect
+# Payment integration
+Stablecoins
+Like
+Comment
+user's Avatar
+1
+P
+Welcome to Stripe Community Antwerp!
+Antwerp
+Like
+Comment
+Community rules
+© 2026 Stripe Community
+Privacy policy
+Engagement guidelines
+Stripe support
+Stripe training
+Stripe Startups
+Stripe.dev
+Your privacy choices

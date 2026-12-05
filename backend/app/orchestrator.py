@@ -1,0 +1,218 @@
+"""Flusso conversazionale: richiesta -> storico -> preventivo firmato -> conferma
+-> checkout firmato -> motore di rischio -> (step-up) -> pagamento -> ordine.
+
+Ogni passaggio finisce nel registro delle autorizzazioni (audit.py)."""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import date
+
+from . import audit, history, llm, obp
+from . import merchant_client as mc
+from .config import MANDATE
+from .policy import Decision
+
+conversations: dict[str, dict] = {}
+orders: list[dict] = []
+
+
+def _conv(chat_id: str) -> dict:
+    return conversations.setdefault(chat_id, {"state": "idle", "ctx": {}, "otp_attempts": 0})
+
+
+def _reset(chat_id: str):
+    conversations[chat_id] = {"state": "idle", "ctx": {}, "otp_attempts": 0}
+
+
+def _month_spent() -> float:
+    ym = date.today().isoformat()[:7]
+    return sum(o["total"] for o in orders if o["date"].startswith(ym))
+
+
+def _eur(x: float) -> str:
+    return f"{x:.2f}".replace(".", ",") + " €"
+
+
+def _terms_hash(terms: dict) -> str:
+    return hashlib.sha256(json.dumps(terms, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def handle(chat_id: str, text: str, channel: str = "web") -> list[str]:
+    chat_id = str(chat_id)
+    conv = _conv(chat_id)
+    audit.record("user", "message", {"text": text, "channel": channel}, chat_id)
+    try:
+        if conv["state"] == "await_confirm":
+            return _on_confirm(chat_id, conv, text)
+        if conv["state"] == "await_otp":
+            return _on_otp(chat_id, conv, text)
+        if conv["state"] == "await_bank_challenge":
+            return _on_bank_challenge(chat_id, conv, text)
+        return _on_request(chat_id, text)
+    except mc.UntrustedMerchant as e:
+        audit.record("policy", "blocked_untrusted_merchant", {"error": str(e)}, chat_id)
+        _reset(chat_id)
+        return [f"⛔ Ho bloccato l'operazione: {e}. Non parlo con merchant che non posso verificare."]
+    except Exception as e:  # noqa: BLE001
+        audit.record("agent", "error", {"error": repr(e)}, chat_id)
+        _reset(chat_id)
+        return [f"⚠️ Qualcosa non ha funzionato ({e}). Non ho pagato nulla."]
+
+
+# --- 1. richiesta ----------------------------------------------------------------
+
+def _on_request(chat_id: str, text: str) -> list[str]:
+    intent = llm.parse_intent(text)
+    audit.record("agent", "intent_parsed", intent.model_dump(), chat_id)
+
+    if intent.kind == "status":
+        if not orders:
+            return ["Nessun ordine fatto da me finora. Il registro completo e' nella dashboard."]
+        return ["Ultimi ordini:\n" + "\n".join(
+            f"• {o['order_id']} — {o['name']} x{o['quantity']} — {_eur(o['total'])} — {o['date']}"
+            for o in orders[-5:])]
+    if intent.kind != "reorder":
+        return ["Posso riordinare quello che hai gia' comprato. Prova: \"comprami il caffe' come l'ultima volta\"."]
+
+    last = history.last_purchase(intent.purchase_id)
+    if not last:
+        return ["Non trovo un acquisto precedente che corrisponda. Io riordino solo cose che hai gia' comprato."]
+    audit.record("agent", "previous_purchase_found",
+                 {"source": "email", "receipt_id": last["id"], "subject": last["subject"],
+                  "sku": last["sku"], "merchant": last["merchant_id"], "unit_price": last["unit_price"]}, chat_id)
+
+    qty = intent.quantity or last["quantity"]
+    quote = mc.get_quote(last["merchant_id"], last["sku"])
+    audit.record("merchant", "quote_received_signature_ok",
+                 {k: quote.get(k) for k in ("sku", "name", "unit_price", "available")}, chat_id)
+
+    msgs = []
+    sku, name, price = quote["sku"], quote["name"], quote["unit_price"]
+    if not quote["available"]:
+        alt = quote.get("alternative")
+        if not alt:
+            return [f"😕 {quote['name']} e' esaurito da {last['merchant_id']} e non ci sono alternative. Non ho ordinato nulla."]
+        msgs.append(f"😕 {quote['name']} e' esaurito. Il negozio propone: {alt['name']} a {_eur(alt['unit_price'])}.")
+        sku, name, price = alt["sku"], alt["name"], alt["unit_price"]
+
+    from .policy import evaluate_quote
+    qd = evaluate_quote(last, {**quote, "sku": sku, "unit_price": price})
+    total = round(price * qty, 2)
+    terms = {"merchant_id": last["merchant_id"], "sku": sku, "quantity": qty,
+             "unit_price": price, "total": total, "mandate_id": MANDATE["id"]}
+
+    lines = [
+        f"🧾 Ultimo acquisto trovato (ricevuta email del {last['date']}):",
+        f"   {last['product']} — {last['quantity']} x {_eur(last['unit_price'])} da {mc.registry_entry(last['merchant_id'])['name']}",
+        "",
+        f"🛒 Proposta di oggi (prezzo verificato col negozio, firma ✅):",
+        f"   {name} x{qty} — {_eur(price)} cad. — totale {_eur(total)}",
+    ]
+    if qd.warnings:
+        lines += [""] + [f"⚠️ {w}" for w in qd.warnings]
+    lines += ["", "Confermi l'ordine? (si / no)"]
+    msgs.append("\n".join(lines))
+
+    conv = _conv(chat_id)
+    conv["state"] = "await_confirm"
+    conv["ctx"] = {"last": last, "terms": terms, "quote_decision": qd.as_dict()}
+    audit.record("agent", "order_proposed", {**terms, "terms_hash": _terms_hash(terms),
+                                              "warnings": qd.warnings}, chat_id)
+    return msgs
+
+
+# --- 2. conferma dell'utente -----------------------------------------------------------
+
+def _on_confirm(chat_id: str, conv: dict, text: str) -> list[str]:
+    if llm.is_no(text):
+        audit.record("user", "order_declined", {}, chat_id)
+        _reset(chat_id)
+        return ["Ok, annullato. Non ho pagato nulla."]
+    if not llm.is_yes(text):
+        return ["Rispondi \"si\" per confermare o \"no\" per annullare."]
+
+    ctx = conv["ctx"]
+    terms, last = ctx["terms"], ctx["last"]
+    # Ricevuta di consenso: cosa ESATTAMENTE ha approvato l'utente.
+    audit.record("user", "order_authorised",
+                 {"authorised_by": "human", "channel": "chat", "terms": terms,
+                  "terms_hash": _terms_hash(terms)}, chat_id)
+
+    session = mc.create_checkout(terms["merchant_id"], terms["sku"], terms["quantity"], MANDATE["id"])
+    audit.record("merchant", "checkout_session_signature_ok",
+                 {k: session.get(k) for k in ("id", "sku", "quantity", "unit_price", "total", "payee")}, chat_id)
+
+    from .policy import evaluate_checkout
+    d: Decision = evaluate_checkout(last, terms["quantity"], session, _month_spent(), orders)
+    # Il checkout deve riflettere ESATTAMENTE quello che l'utente ha approvato.
+    if abs(session["unit_price"] - terms["unit_price"]) > 0.001 or session["sku"] != terms["sku"]:
+        d.add(100, "il checkout non corrisponde a quello che hai approvato (prezzo/prodotto cambiato dopo la conferma)", "block")
+    audit.record("policy", f"decision_{d.decision}", d.as_dict(), chat_id)
+    ctx["session"] = session
+
+    if d.decision == "block":
+        _reset(chat_id)
+        return ["⛔ Ho BLOCCATO il pagamento. Motivi:\n" + "\n".join(f"• {r}" for r in d.reasons)
+                + "\n\nNon e' uscito un centesimo. Trovi tutto nel registro."]
+    if d.decision == "step_up":
+        obp.issue_step_up(chat_id, session["total"], terms["merchant_id"])
+        conv["state"] = "await_otp"
+        audit.record("policy", "step_up_issued", {"factor": "bank_app_code"}, chat_id)
+        return ["🔐 Serve una verifica in piu':\n" + "\n".join(f"• {r}" for r in d.reasons)
+                + "\n\nApri l'app della banca e scrivimi il codice a 6 cifre che vedi."]
+    return _pay(chat_id, conv)
+
+
+def _on_otp(chat_id: str, conv: dict, text: str) -> list[str]:
+    if llm.is_no(text):
+        _reset(chat_id)
+        return ["Ok, annullato. Non ho pagato nulla."]
+    if obp.verify_step_up(chat_id, text):
+        audit.record("user", "step_up_passed", {"factor": "bank_app_code", "authorised_by": "human"}, chat_id)
+        return _pay(chat_id, conv)
+    conv["otp_attempts"] += 1
+    audit.record("policy", "step_up_failed", {"attempt": conv["otp_attempts"]}, chat_id)
+    if conv["otp_attempts"] >= 3:
+        obp.pending_otps.pop(chat_id, None)
+        _reset(chat_id)
+        return ["⛔ Troppi tentativi sbagliati. Operazione annullata."]
+    return ["Codice errato, riprova."]
+
+
+def _on_bank_challenge(chat_id: str, conv: dict, text: str) -> list[str]:
+    tr = conv["ctx"]["transaction"]
+    if obp.answer_challenge(tr["id"], tr["challenge_id"], text):
+        audit.record("bank", "challenge_passed", {"transaction_id": tr["id"]}, chat_id)
+        return _finalise(chat_id, conv, tr["id"])
+    _reset(chat_id)
+    return ["⛔ La banca ha rifiutato il codice. Operazione annullata."]
+
+
+# --- 3. pagamento + ordine --------------------------------------------------------------
+
+def _pay(chat_id: str, conv: dict) -> list[str]:
+    s = conv["ctx"]["session"]
+    tr = obp.initiate_payment(s["payee"], s["total"], f"Ordine {s['id']} {s['name']}")
+    audit.record("bank", "payment_initiated", {"transaction_id": tr["id"], "status": tr["status"],
+                                               "amount": s["total"], "payee": s["payee"]}, chat_id)
+    if tr["status"] == "NEEDS_CHALLENGE":
+        conv["state"] = "await_bank_challenge"
+        conv["ctx"]["transaction"] = tr
+        return ["🏦 La banca chiede un codice di conferma (sandbox OBP). Scrivimelo qui."]
+    return _finalise(chat_id, conv, tr["id"])
+
+
+def _finalise(chat_id: str, conv: dict, tr_id: str) -> list[str]:
+    ctx = conv["ctx"]
+    s, terms = ctx["session"], ctx["terms"]
+    done = mc.complete_checkout(terms["merchant_id"], s["id"], tr_id)
+    order = {"order_id": done["order_id"], "name": done["name"], "sku": done["sku"],
+             "quantity": done["quantity"], "total": done["total"], "date": date.today().isoformat(),
+             "merchant_id": terms["merchant_id"], "payment_reference": tr_id}
+    orders.append(order)
+    audit.record("merchant", "order_confirmed_signature_ok", order, chat_id)
+    _reset(chat_id)
+    return [f"✅ Fatto! Ordine {done['order_id']} confermato.\n"
+            f"{done['name']} x{done['quantity']} — {_eur(done['total'])}\n"
+            f"Pagamento bancario: {tr_id}\nConsegna: {done.get('eta', 'n/d')}"]
