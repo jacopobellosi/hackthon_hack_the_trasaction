@@ -119,7 +119,7 @@ async def test_scan_streams_sse_events(client: httpx.AsyncClient) -> None:
     assert summary["score"] == 30 and summary["grade"] == "risky"
     assert summary["caps_applied"] == [
         {"check_id": "vies_lookup", "cap": 30, "reason": "vies_lookup summary"}]
-    assert summary["category_scores"]["identity"] == 70  # (180 + 30) / 3
+    assert summary["category_scores"]["identity"] == 51  # risk-weighted: the 30 counts ~3x
     assert summary["category_scores"]["reputation"] == 60
     assert summary["category_scores"]["domain"] is None
     assert summary["coverage"] == 1.0

@@ -4,12 +4,23 @@
 import type { CapApplied, Category, CheckMeta, CheckResult, Grade } from "./types"
 import { CATEGORIES } from "./types"
 
+// Risk-weighted: a check's weight grows the worse it scores, so one terrible
+// result pulls the score down far more than in a plain average.
+export const RISK_FACTOR = 6
+
+export function riskWeight(score: number, weight: number): number {
+  const gap = (100 - Math.max(0, Math.min(100, score))) / 100
+  return weight * (1 + RISK_FACTOR * gap * gap)
+}
+
 export function weightedScore(results: CheckResult[], metas: Map<string, CheckMeta>): number | null {
   let num = 0
   let den = 0
   for (const r of results) {
     if (r.score == null) continue
-    const w = metas.get(r.id)?.weight ?? 1
+    const base = metas.get(r.id)?.weight ?? 1
+    if (base <= 0) continue
+    const w = riskWeight(r.score, base)
     num += r.score * w
     den += w
   }

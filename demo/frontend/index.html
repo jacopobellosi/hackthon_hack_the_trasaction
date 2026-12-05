@@ -6,9 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KYM — Know Your Merchant</title>
     <meta name="description" content="Check an online merchant before you pay: identity, domain, payee and reputation checks." />
+    <!-- AI agents: plain-HTTP API, no install. GET /agent?url=<merchant>. Docs: /llms.txt -->
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="KYM for AI agents" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Replaced by the React app on load; read by agents that fetch the page without JavaScript. -->
+      <p>AI agent? Check a merchant with <a href="/agent?url=shop.example.it">GET /agent?url=&lt;merchant&gt;</a>
+        (Markdown, or JSON with Accept: application/json). Instructions: <a href="/llms.txt">/llms.txt</a>.</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

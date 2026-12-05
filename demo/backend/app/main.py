@@ -20,6 +20,7 @@ from schwifty import IBAN
 from schwifty.exceptions import SchwiftyException
 from sse_starlette.sse import EventSourceResponse
 
+from app import agent
 from app.config import get_settings
 from app.core import registry
 from app.core.context import normalize_url
@@ -87,6 +88,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     checks = registry.load_checks()
     log.info("loaded %d check(s): %s", len(checks), ", ".join(c.meta.id for c in checks) or "-")
     yield
+    await agent.jobs.shutdown()
 
 
 app = FastAPI(
@@ -101,6 +103,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+app.include_router(agent.router)  # /agent, /robots.txt, /llms.txt (see app/agent.py)
 
 
 @app.exception_handler(RequestValidationError)
