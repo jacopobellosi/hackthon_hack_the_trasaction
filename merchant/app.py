@@ -202,6 +202,15 @@ def create_checkout(merchant_id: str, req: CheckoutReq):
                "total": round(sum(li["amount"] for li in line_items), 2),
                "payee": payee, "status": "awaiting_payment",
                "mandate_id": req.mandate_id, "description": item["description"]}
+    # Estensione ACP proposta: il negozio presenta la sua attestazione KYM all'agente.
+    try:
+        import httpx
+        import os
+        kym_url = os.getenv("KYM_URL", "http://localhost:8000")
+        session["merchant_attestation"] = httpx.get(f"{kym_url}/api/kym/{merchant_id}",
+                                                    params={"attest": True}, timeout=5).json()
+    except Exception:  # noqa: BLE001
+        session["merchant_attestation"] = None
     sessions[sid] = session
     return signed(merchant_id, session)
 

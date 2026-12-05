@@ -14,7 +14,9 @@ Prima di iniziare: **Reset**, scheda **🤖 Agente AI**, scenario *Normale*.
 
 **3:30 — Registro aperto e prova (50s).** Pannello **🌐 Registro aperto**: reputazione costruita solo da pagamenti verificati e contestazioni, mai da recensioni; un negozio rischioso (SuperSconti, 6/100) viene bloccato. **⚖️ Contesta** sull'ordine della scena 1 → la prova firmata chiude la contestazione. "Ogni verifica rende più affidabile la successiva, per tutti gli agenti."
 
-**4:20 — Per qualunque agente (20s).** "KYM è un server MCP e un'API: `verify_merchant` prima di proporre un negozio, `request_payment_authorization` prima di pagare. ChatGPT, Claude, Grok, il vostro bot."
+**4:00 — Know Your Payee (30s, opzionale).** Scheda **🏦 Bonifico** → 📞 *Finto operatore*: stesso motore, il beneficiario non è chi dice di essere → pausa + contatto fidato. "Agente o persona, la domanda è la stessa: chi riceve i soldi è chi dice di essere?"
+
+**4:20 — Per qualunque agente, e una proposta per ACP (20s).** Mostrare `docs/acp-kym-extension.md`: il negozio presenta un'attestazione KYM firmata nel checkout, l'agente la verifica. "Oggi l'agente si presenta al negozio. Proponiamo che anche il negozio si presenti all'agente." "KYM è un server MCP e un'API: `verify_merchant` prima di proporre un negozio, `request_payment_authorization` prima di pagare. ChatGPT, Claude, Grok, il vostro bot."
 
 **4:40 — Chiusura (20s).** "Know Your Customer esiste da trent'anni. Know Your Agent sta arrivando. Mancava Know Your Merchant. È il pezzo che rende ACP sicuro per chi compra."
 

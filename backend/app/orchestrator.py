@@ -232,6 +232,10 @@ def _on_confirm(chat_id: str, conv: dict, text: str) -> list[str]:
     honesty = kym.check_checkout({"sku": terms["sku"], "name": terms.get("name"), "unit_price": terms["unit_price"],
                                   "quantity": terms["quantity"]}, session)
     audit.record("policy", "kym_checkout_" + ("honest" if honesty["honest"] else "dishonest"), honesty, chat_id)
+    att = kym.verify_attestation(session.get("merchant_attestation"), terms["merchant_id"])
+    audit.record("merchant", "kym_attestation_" + ("valid" if att["ok"] else "invalid"), att, chat_id)
+    if not att["ok"]:
+        d.add(30, f"KYM: {att['reason']}", "step_up")
     for i in honesty["issues"]:
         d.add(100, f"checkout disonesto ({i['type']}): {i['text']}", "block")
     audit.record("policy", f"decision_{d.decision}", d.as_dict(), chat_id)

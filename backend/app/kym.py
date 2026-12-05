@@ -161,6 +161,25 @@ def check_checkout(offer: dict, session: dict) -> dict:
     return {"honest": not issues, "issues": issues, "expected_total": expected, "charged_total": session.get("total")}
 
 
+def verify_attestation(att: dict | None, merchant_id: str, max_age_days: int = 1) -> dict:
+    """L'agente verifica l'attestazione presentata dal negozio nel checkout (estensione ACP)."""
+    from .evidence import KEY, _canon
+    if not att:
+        return {"ok": False, "reason": "il negozio non presenta un'attestazione KYM"}
+    try:
+        KEY.public_key().verify(base64.b64decode(att["signature"]), _canon(att["payload"]))
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "reason": "attestazione KYM con firma non valida"}
+    p = att["payload"]
+    if p.get("merchant_id") != merchant_id:
+        return {"ok": False, "reason": "attestazione rilasciata a un altro negozio"}
+    if (date.today() - date.fromisoformat(p["issued"])).days > max_age_days:
+        return {"ok": False, "reason": "attestazione scaduta"}
+    if p.get("decision") != "proceed":
+        return {"ok": False, "reason": f"attestazione con esito '{p.get('decision')}'"}
+    return {"ok": True, "reason": f"attestazione KYM valida (rischio {p.get('risk')})"}
+
+
 def attestation(result: dict) -> dict:
     from .evidence import KEY, _canon
     payload = {"type": "kym_attestation/v1", "issued": date.today().isoformat(), **result}

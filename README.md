@@ -1,34 +1,21 @@
-# 🔎 KYM — Know Your Merchant per agenti AI
+# 🔎 KYM — Know Your Merchant (e Know Your Payee) per i pagamenti degli agenti AI
 
-> Proposta v3 (12:00): gli standard verificano l'agente e l'utente, nessuno il **negozio**. KYM risponde a: il negozio è reale? (P.IVA VIES, dominio, IBAN intestato, chiave ACP) · il checkout è onesto? (costi fantasma, sovrapprezzo, prodotto sostituito) · com'è andata agli altri? (registro aperto). Codice: `backend/app/kym.py`, API `/api/kym/{merchant}`, tool MCP `verify_merchant`. Copione: [docs/demo-script-kym.md](docs/demo-script-kym.md).
+> Hack the Transaction · Milano · 5 dicembre 2026 · *Cyber Risk, Payments & Commerce*
 
-# 🛡️ Autorizzato non vuol dire voluto
+**Il problema.** Con ACP (Stripe + OpenAI) qualunque agente può comprare da qualunque negozio. Agente e utente si verificano già (Know Your Agent, mandati, token). **Il negozio no**: siti clone finiscono tra i consigli di ChatGPT, e i negozi veri che barano al checkout (costi aggiunti, prodotto sostituito) sfuggono agli strumenti antifrode. Mastercard (settembre 2026) indica Know Your Merchant come pilastro mancante.
 
-> Proposta di posizionamento (11:40): un solo motore per i pagamenti **autorizzati ma manipolati**, fatti da persone (finto operatore della banca, finto parente), da aziende (fattura con IBAN cambiato) o da agenti AI (prompt injection). Attrito proporzionato: ok → conferma informata → pausa 30 min + contatto fidato → blocco. La prova firmata serve a decidere chi rimborsa. Tab **🏦 Bonifico** nella dashboard, codice in `backend/app/guardian.py`.
->
-> **🌐 Registro aperto** (`backend/app/registry.py`, API pubblica `/api/registry`, tool MCP `get_merchant_reputation`): reputazione di **negozi e IBAN** (mai di persone) costruita solo da pagamenti con prova firmata e segnalazioni di banche. Ogni truffa fermata segnala l'IBAN; gli agenti lo usano per scegliere dove comprare.
+**La soluzione.** Prima di ogni pagamento KYM risponde a tre domande:
+1. **Il negozio è reale?** P.IVA su VIES · P.IVA in homepage coerente con quella dichiarata · età del sito dai log pubblici dei certificati · dominio sosia (aur0ra, rn→m) · IBAN intestato alla stessa ragione sociale · chiave ACP su `/.well-known/acp.json` · prezzo "troppo bello per essere vero".
+2. **Il checkout è onesto?** Confronto voce per voce tra l'offerta approvata dall'utente e il checkout firmato: costi fantasma, sovrapprezzo, prodotto sostituito, conto del beneficiario cambiato.
+3. **Com'è andata agli altri?** Registro aperto di negozi e IBAN costruito solo da pagamenti con prova firmata e contestazioni. Mai profili di persone.
 
-# 🔁 Riordina — lo strato di fiducia per i pagamenti fatti da agenti AI
+Esito spiegabile: **procedi / chiedi all'utente / blocca**, con attestazione firmata.
 
-> Hack the Transaction · Milano · 5 dicembre 2026 · tema *Cyber Risk, Payments & Commerce*
+**Più ampio: Know Your Payee.** La domanda vera è *"chi riceve i soldi è chi dice di essere?"*. Lo stesso motore protegge l'agente che compra (scheda 🤖) e la persona che fa un bonifico (scheda 🏦: falso operatore della banca, fattura con IBAN cambiato).
 
-**Il problema aperto.** Gli agenti che comprano esistono già (Grok, ChatGPT, ACP di Stripe, AP2, Visa Intelligent Commerce). Quello che manca è **la prova di chi ha autorizzato cosa**: le reti di pagamento non hanno ancora deciso chi paga quando l'agente sbaglia, i chargeback ricadono sul negozio e "l'ha comprato il mio agente" diventa la scusa perfetta per il friendly fraud. Riordina è lo strato che **qualunque agente** attraversa prima di pagare: mandato firmato, controllo proporzionato al rischio, **prova di autorizzazione firmata** utilizzabile nelle contestazioni. Il bot del riordino è il caso d'uso della demo.
+**Proposta di estensione ACP:** il negozio presenta la sua attestazione KYM nel checkout (`merchant_attestation`), l'agente la verifica. Fiducia reciproca: Know Your Agent + Know Your Merchant. Vedi [docs/acp-kym-extension.md](docs/acp-kym-extension.md).
 
-**Il caso d'uso.** Ogni mese ricompriamo online le stesse cose (caffè, crocchette, lenti a contatto...). Farlo fare a un agente AI è comodo, ma oggi vuol dire dargli la carta e sperare che non sbagli, che non venga ingannato da una pagina web o che non paghi il conto sbagliato.
-
-**Soluzione.** Scrivi su Telegram *"comprami il caffè come l'ultima volta"*. Riordina:
-1. trova l'ultimo acquisto nelle **ricevute email** e nei **movimenti bancari** (Open Bank Project);
-2. chiede il prezzo di oggi al negozio su un **canale firmato** (Ed25519, solo negozi nel registro verificato);
-3. ti mostra **cosa è cambiato** (prezzo, disponibilità, alternativa) e chiede conferma;
-4. passa il checkout a un **motore di rischio** che applica il tuo **mandato** (limiti per ordine/mese, negozi ammessi, tolleranza prezzo);
-5. **verifica proporzionata al rischio**: riordino identico → basta la conferma in chat; prezzo +30% o importo alto → **codice dall'app della banca** (fuori dalla chat); conto beneficiario diverso o prompt injection → **blocco**;
-6. paga via **OBP** (transaction request) e conferma l'ordine al negozio;
-7. tutto finisce in un **registro delle autorizzazioni a catena di hash**: chi ha autorizzato cosa, su quali termini esatti.
-
-8. ogni ordine ha una **prova di autorizzazione firmata** (Ed25519) che banca o negozio verificano in caso di contestazione: chargeback respinto se l'utente ha davvero autorizzato, rimborso se no;
-9. qualunque agente esterno (Grok, ChatGPT, Claude...) si collega via **server MCP** o `POST /api/v1/authorize` e passa dagli stessi controlli.
-
-Le domande del brief a cui risponde: agente che paga restando sotto il controllo dell'utente · la transazione riflette ciò che l'utente vuole · frode con verifica proporzionata · registro chiaro di chi ha autorizzato.
+Copione demo: [docs/demo-script-kym.md](docs/demo-script-kym.md).
 
 ## Avvio rapido (3 terminali)
 
