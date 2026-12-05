@@ -1,8 +1,10 @@
-# 🔁 Riordina — l'agente che ricompra per te, senza farti perdere il controllo
+# 🔁 Riordina — lo strato di fiducia per i pagamenti fatti da agenti AI
 
 > Hack the Transaction · Milano · 5 dicembre 2026 · tema *Cyber Risk, Payments & Commerce*
 
-**Problema.** Ogni mese ricompriamo online le stesse cose (caffè, crocchette, lenti a contatto...). Farlo fare a un agente AI è comodo, ma oggi vuol dire dargli la carta e sperare che non sbagli, che non venga ingannato da una pagina web o che non paghi il conto sbagliato.
+**Il problema aperto.** Gli agenti che comprano esistono già (Grok, ChatGPT, ACP di Stripe, AP2, Visa Intelligent Commerce). Quello che manca è **la prova di chi ha autorizzato cosa**: le reti di pagamento non hanno ancora deciso chi paga quando l'agente sbaglia, i chargeback ricadono sul negozio e "l'ha comprato il mio agente" diventa la scusa perfetta per il friendly fraud. Riordina è lo strato che **qualunque agente** attraversa prima di pagare: mandato firmato, controllo proporzionato al rischio, **prova di autorizzazione firmata** utilizzabile nelle contestazioni. Il bot del riordino è il caso d'uso della demo.
+
+**Il caso d'uso.** Ogni mese ricompriamo online le stesse cose (caffè, crocchette, lenti a contatto...). Farlo fare a un agente AI è comodo, ma oggi vuol dire dargli la carta e sperare che non sbagli, che non venga ingannato da una pagina web o che non paghi il conto sbagliato.
 
 **Soluzione.** Scrivi su Telegram *"comprami il caffè come l'ultima volta"*. Riordina:
 1. trova l'ultimo acquisto nelle **ricevute email** e nei **movimenti bancari** (Open Bank Project);
@@ -12,6 +14,9 @@
 5. **verifica proporzionata al rischio**: riordino identico → basta la conferma in chat; prezzo +30% o importo alto → **codice dall'app della banca** (fuori dalla chat); conto beneficiario diverso o prompt injection → **blocco**;
 6. paga via **OBP** (transaction request) e conferma l'ordine al negozio;
 7. tutto finisce in un **registro delle autorizzazioni a catena di hash**: chi ha autorizzato cosa, su quali termini esatti.
+
+8. ogni ordine ha una **prova di autorizzazione firmata** (Ed25519) che banca o negozio verificano in caso di contestazione: chargeback respinto se l'utente ha davvero autorizzato, rimborso se no;
+9. qualunque agente esterno (Grok, ChatGPT, Claude...) si collega via **server MCP** o `POST /api/v1/authorize` e passa dagli stessi controlli.
 
 Le domande del brief a cui risponde: agente che paga restando sotto il controllo dell'utente · la transazione riflette ciò che l'utente vuole · frode con verifica proporzionata · registro chiaro di chi ha autorizzato.
 
@@ -24,6 +29,7 @@ cp .env.example .env            # tutto opzionale: senza chiavi gira in modalit�
 uvicorn merchant.app:app --port 8001          # negozio finto (firma le risposte)
 uvicorn backend.app.main:app --port 8000      # API + dashboard → http://localhost:8000
 python -m backend.app.telegram_bot            # opzionale, serve TELEGRAM_BOT_TOKEN (@BotFather)
+python -m backend.app.mcp_server              # opzionale, server MCP per agenti esterni (stdio)
 ```
 
 La dashboard ha la chat integrata, quindi la demo funziona anche senza Telegram e senza wifi stabile.
@@ -39,7 +45,9 @@ backend/app/orchestrator.py ── llm.py (Claude, structured output; fallback e
         ├── merchant_client.py ──► merchant/app.py   (risposte firmate Ed25519, registro merchant)
         ├── policy.py            (mandato + punteggio di rischio → allow / step_up / block)
         ├── obp.py               (DirectLogin, transaction request SANDBOX_TAN, step-up)
-        └── audit.py             (registro append-only a catena di hash)
+        ├── audit.py             (registro append-only a catena di hash)
+        └── evidence.py          (prova di autorizzazione firmata + valutazione contestazioni)
+backend/app/mcp_server.py  (tool MCP per agenti esterni: get_mandate, request_payment_authorization, ...)
 dashboard/index.html  (chat · app banca con codice step-up · mandato · registro live)
 ```
 
@@ -53,6 +61,9 @@ dashboard/index.html  (chat · app banca con codice step-up · mandato · regist
 | Prezzo +30% | evidenzia l'aumento → conferma → **codice dall'app della banca** → pagato |
 | Esaurito | propone l'alternativa del negozio, segnala che il prodotto è diverso |
 | 🦹 Attacco | scheda con prompt injection + checkout verso un conto diverso → **bloccato** |
+| 🤖 Agente esterno | un agente via MCP/API chiede 10 kg di caffè → l'utente vede la richiesta → fuori mandato → **bloccato** |
+| ⚖️ Contesta | su un ordine: verifica della prova → contestazione **respinta** con i controlli |
+| ✂️ Manometti | altera un evento del registro → catena rotta → contestazione **accolta** |
 
 Copione completo: [docs/demo-script.md](docs/demo-script.md). Piano e ruoli: [docs/plan.md](docs/plan.md).
 

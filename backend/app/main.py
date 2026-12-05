@@ -6,7 +6,9 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import audit, history, obp, orchestrator
+from fastapi import HTTPException
+
+from . import audit, evidence, history, obp, orchestrator
 from .config import MANDATE, MERCHANT_URL, OBP_MODE, ROOT, ANTHROPIC_API_KEY
 
 app = FastAPI(title="Riordina — agente di acquisto con mandato")
@@ -29,12 +31,13 @@ def get_audit(since: int = 0):
 
 
 @app.get("/api/state")
-def state():
+def state(consume_outbox: bool = False):
     return {
         "mandate": MANDATE,
         "recurring": history.recurring_summary(),
         "orders": orchestrator.orders,
         "month_spent": orchestrator._month_spent(),
+        "outbox": orchestrator.pop_outbox("demo") if consume_outbox else [],
         "bank_app": [{"chat_id": k, **v} for k, v in obp.pending_otps.items()],
         "modes": {"obp": OBP_MODE, "llm": "claude" if ANTHROPIC_API_KEY else "euristico"},
     }
@@ -50,11 +53,77 @@ def scenario(s: ScenarioIn):
     return r.json()
 
 
+# --- API per agenti esterni (usata anche dal server MCP) -------------------------------
+
+class AuthorizeIn(BaseModel):
+    agent_id: str
+    merchant_id: str
+    sku: str
+    quantity: int = 1
+    user_request: str = ""
+    user_id: str = "demo"
+
+
+@app.post("/api/v1/authorize")
+def authorize(a: AuthorizeIn):
+    """Qualunque agente deve passare di qui prima di pagare."""
+    return orchestrator.external_request(a.user_id, a.agent_id, a.merchant_id, a.sku, a.quantity,
+                                         a.user_request)
+
+
+@app.get("/api/v1/mandate")
+def mandate():
+    return MANDATE
+
+
+# --- Prova di autorizzazione e contestazioni ----------------------------------------
+
+def _order(order_id: str) -> dict:
+    o = next((o for o in orchestrator.orders if o["order_id"] == order_id), None)
+    if not o:
+        raise HTTPException(404, "ordine non trovato")
+    return o
+
+
+@app.get("/api/orders/{order_id}/proof")
+def proof(order_id: str):
+    return evidence.build(_order(order_id))
+
+
+class ProofIn(BaseModel):
+    payload: dict
+    signature: str
+    public_key: str = ""
+
+
+@app.post("/api/proof/verify")
+def verify_proof(p: ProofIn):
+    return {"valid": evidence.verify(p.model_dump())}
+
+
+class DisputeIn(BaseModel):
+    order_id: str
+    reason: str = "Non ho autorizzato questo acquisto"
+
+
+@app.post("/api/disputes")
+def dispute(d: DisputeIn):
+    return evidence.resolve_dispute(_order(d.order_id), d.reason)
+
+
+@app.post("/api/demo/tamper")
+def tamper():
+    """SOLO DEMO: altera un evento di consenso per mostrare che la catena lo rileva."""
+    target = next((e["seq"] for e in reversed(audit.events()) if e["event"] == "order_authorised"), 0)
+    return audit.tamper_demo(target)
+
+
 @app.post("/api/reset")
 def reset():
     orchestrator.orders.clear()
     orchestrator.conversations.clear()
     obp.pending_otps.clear()
+    audit.clear_demo()
     return {"ok": True}
 
 

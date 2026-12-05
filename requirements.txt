@@ -6,3 +6,4 @@ cryptography>=42
 anthropic>=1.0
 python-telegram-bot>=21
 python-dotenv>=1.0
+mcp>=1.2

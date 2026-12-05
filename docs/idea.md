@@ -1,5 +1,9 @@
 # Idea e specifica — Riordina
 
+## Posizionamento (deciso alle 10:45)
+L'acquisto fatto da agenti è già coperto (ACP, AP2, Visa/Mastercard, Grok/ChatGPT). Il problema aperto è **la responsabilità**: chi paga quando l'agente sbaglia, come si dimostra l'autorizzazione in un chargeback. Fonti: Finextra 22/11/2026 ("the forgotten mandate"), Yahoo Finance (EMVCo non risolve la liability), Sardine (70% dei chargeback = friendly fraud), NY DFS 3/12/2026 (consultazione sugli agenti AI per i consumatori).
+Riordina = **strato di fiducia agent-agnostico**: mandato + controllo proporzionato + **prova di autorizzazione firmata**. Il riordino ricorrente è il caso d'uso dimostrativo.
+
 ## Utente e caso d'uso
 Persona che ricompra ogni mese gli stessi prodotti online (es. caffè in grani da una torrefazione che non si trova al supermercato). Vuole dire al bot "comprami il caffè come l'ultima volta" e non pensarci più, ma senza dare carta bianca a un agente.
 

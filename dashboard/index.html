@@ -21,6 +21,8 @@
     <button data-sc="price_up" class="sc px-3 py-1 rounded bg-slate-700">Prezzo +30%</button>
     <button data-sc="sold_out" class="sc px-3 py-1 rounded bg-slate-700">Esaurito</button>
     <button data-sc="attack" class="sc px-3 py-1 rounded bg-slate-700">🦹 Attacco</button>
+    <button id="ext" class="px-3 py-1 rounded bg-indigo-600">🤖 Agente esterno (MCP)</button>
+    <button id="tamper" class="px-3 py-1 rounded bg-rose-700">✂️ Manometti registro</button>
     <button id="reset" class="px-3 py-1 rounded bg-slate-600">Reset</button>
   </div>
 </header>
@@ -41,6 +43,11 @@
     <div class="bg-white rounded-2xl shadow p-4">
       <div class="font-semibold mb-2">🏦 App della banca</div>
       <div id="bank" class="text-sm text-slate-500">Nessuna richiesta di verifica.</div>
+    </div>
+    <div class="bg-white rounded-2xl shadow p-4 text-sm">
+      <div class="font-semibold mb-2">📦 Ordini e prove di autorizzazione</div>
+      <div id="orders" class="text-slate-500">Nessun ordine.</div>
+      <div id="dispute" class="mt-2"></div>
     </div>
     <div class="bg-white rounded-2xl shadow p-4 text-sm">
       <div class="font-semibold mb-2">📜 Mandato all'agente</div>
@@ -103,14 +110,40 @@ document.querySelectorAll('.sc').forEach(b => b.onclick = async () => {
   document.querySelectorAll('.sc').forEach(x => x.classList.replace('bg-amber-500', 'bg-slate-700'));
   b.classList.replace('bg-slate-700', 'bg-amber-500');
 });
+document.getElementById('ext').onclick = async () => {
+  const r = await fetch('/api/v1/authorize', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({agent_id: 'grok-shopping-bot', merchant_id: 'torrefazione-aurora', sku: 'AUR-ORO-1KG',
+      quantity: 10, user_request: 'trovami un buon caffè'})});
+  const j = await r.json();
+  bubble('[API agente esterno] → ' + j.status + (j.reasons ? ': ' + j.reasons.join('; ') : ''), false);
+  refresh();
+};
+document.getElementById('tamper').onclick = async () => {
+  await fetch('/api/demo/tamper', {method: 'POST'}); refresh();
+};
+async function showProof(id) {
+  const p = await (await fetch('/api/orders/' + id + '/proof')).json();
+  const w = window.open('', '_blank'); w.document.write('<pre>' + JSON.stringify(p, null, 2).replace(/</g, '&lt;') + '</pre>');
+}
+async function dispute(id) {
+  const r = await (await fetch('/api/disputes', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({order_id: id, reason: 'Non ho autorizzato questo acquisto'})})).json();
+  const ok = r.outcome.startsWith('RESPINTA');
+  document.getElementById('dispute').innerHTML = `<div class="rounded-xl p-3 border-2 ${ok ? 'border-emerald-500' : 'border-rose-500'}">
+    <div class="font-semibold">⚖️ Contestazione ${id}: "${r.reason}"</div>
+    ${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${k}</div>`).join('')}
+    <div class="mt-1 font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${r.outcome}</div></div>`;
+  refresh();
+}
 document.getElementById('reset').onclick = async () => {
-  await fetch('/api/reset', {method: 'POST'}); chat.innerHTML = ''; refresh();
+  await fetch('/api/reset', {method: 'POST'}); chat.innerHTML = ''; document.getElementById('dispute').innerHTML = ''; document.getElementById('audit').innerHTML = ''; seen = 0; refresh();
 };
 
 function eur(x) { return x.toFixed(2).replace('.', ',') + ' €'; }
 
 async function refresh() {
-  const s = await (await fetch('/api/state')).json();
+  const s = await (await fetch('/api/state?consume_outbox=true')).json();
+  s.outbox.forEach(t => bubble(t, false));
   const m = s.mandate;
   document.getElementById('mandate').innerHTML = `
     <div>Max per ordine: <b>${eur(m.max_per_order)}</b></div>
@@ -129,6 +162,11 @@ async function refresh() {
       <div class="text-3xl font-mono tracking-widest text-center my-2">${b.otp}</div>
       <div class="text-xs text-slate-400">Scrivi questo codice nella chat per autorizzare. Il codice non passa mai dalla chat.</div>
     </div>`).join('') : 'Nessuna richiesta di verifica.';
+  document.getElementById('orders').innerHTML = s.orders.length ? s.orders.slice().reverse().map(o => `
+    <div class="py-1 border-b"><b>${o.order_id}</b> · ${o.name} x${o.quantity} · ${eur(o.total)}
+      <div class="text-xs text-slate-400">${o.initiated_by || ''}</div>
+      <button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
+      <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div>`).join('') : 'Nessun ordine.';
   document.getElementById('modes').textContent = `Banca: ${s.modes.obp} · Comprensione: ${s.modes.llm}`;
 
   const a = await (await fetch('/api/audit?since=' + seen)).json();

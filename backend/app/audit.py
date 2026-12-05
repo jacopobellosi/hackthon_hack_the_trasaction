@@ -52,3 +52,17 @@ def verify() -> dict:
             return {"ok": False, "broken_at": e["seq"]}
         prev = e["hash"]
     return {"ok": True, "length": len(_events), "head": prev}
+
+
+def tamper_demo(seq: int) -> dict:
+    """SOLO DEMO: modifica un evento passato per mostrare che la catena se ne accorge."""
+    with _lock:
+        if 0 <= seq < len(_events):
+            _events[seq]["data"] = {**_events[seq]["data"], "tampered": True}
+    return verify()
+
+
+def clear_demo():
+    """SOLO DEMO: ricomincia la catena (bottone Reset)."""
+    with _lock:
+        _events.clear()

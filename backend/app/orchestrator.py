@@ -18,11 +18,23 @@ orders: list[dict] = []
 
 
 def _conv(chat_id: str) -> dict:
-    return conversations.setdefault(chat_id, {"state": "idle", "ctx": {}, "otp_attempts": 0})
+    return conversations.setdefault(chat_id, {"state": "idle", "ctx": {}, "otp_attempts": 0, "outbox": []})
 
 
 def _reset(chat_id: str):
-    conversations[chat_id] = {"state": "idle", "ctx": {}, "otp_attempts": 0}
+    outbox = conversations.get(chat_id, {}).get("outbox", [])
+    conversations[chat_id] = {"state": "idle", "ctx": {}, "otp_attempts": 0, "outbox": outbox}
+
+
+def push(chat_id: str, msgs: list[str]):
+    """Messaggi non sollecitati (es. richiesta di un agente esterno) verso la chat dell'utente."""
+    _conv(chat_id)["outbox"].extend(msgs)
+
+
+def pop_outbox(chat_id: str) -> list[str]:
+    c = _conv(chat_id)
+    out, c["outbox"] = c["outbox"], []
+    return out
 
 
 def _month_spent() -> float:
@@ -63,6 +75,7 @@ def handle(chat_id: str, text: str, channel: str = "web") -> list[str]:
 # --- 1. richiesta ----------------------------------------------------------------
 
 def _on_request(chat_id: str, text: str) -> list[str]:
+    seq_from = len(audit.events()) - 1   # il messaggio dell'utente appena registrato
     intent = llm.parse_intent(text)
     audit.record("agent", "intent_parsed", intent.model_dump(), chat_id)
 
@@ -81,8 +94,36 @@ def _on_request(chat_id: str, text: str) -> list[str]:
     audit.record("agent", "previous_purchase_found",
                  {"source": "email", "receipt_id": last["id"], "subject": last["subject"],
                   "sku": last["sku"], "merchant": last["merchant_id"], "unit_price": last["unit_price"]}, chat_id)
+    return _propose(chat_id, last, intent.quantity or last["quantity"], seq_from, "user_via_riordina_bot")
 
-    qty = intent.quantity or last["quantity"]
+
+def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, quantity: int,
+                     user_request: str) -> dict:
+    """Un agente esterno (Grok, ChatGPT, ... via MCP/API) chiede di pagare: passa dallo stesso controllo."""
+    chat_id = str(chat_id)
+    seq_from = audit.record("agent", "external_agent_request",
+                            {"agent_id": agent_id, "merchant_id": merchant_id, "sku": sku,
+                             "quantity": quantity, "user_request": user_request}, chat_id)["seq"]
+    if _conv(chat_id)["state"] != "idle":
+        return {"status": "busy", "message": "L'utente ha gia' un'autorizzazione in corso, riprova dopo."}
+    if merchant_id not in MANDATE["allowed_merchants"]:
+        audit.record("policy", "decision_block", {"reasons": ["merchant fuori mandato"]}, chat_id)
+        return {"status": "blocked", "reasons": ["merchant non autorizzato dal mandato"]}
+    last = next((r for r in history.receipts() if r["sku"] == sku and r["merchant_id"] == merchant_id), None)
+    if not last and MANDATE["only_reorders"]:
+        audit.record("policy", "decision_block", {"reasons": ["il mandato copre solo riordini"]}, chat_id)
+        return {"status": "blocked", "reasons": ["il mandato copre solo riordini di acquisti gia' fatti"]}
+    try:
+        msgs = _propose(chat_id, last, quantity, seq_from, f"external_agent:{agent_id}")
+    except mc.UntrustedMerchant as e:
+        audit.record("policy", "blocked_untrusted_merchant", {"error": str(e)}, chat_id)
+        return {"status": "blocked", "reasons": [str(e)]}
+    push(chat_id, [f"🤖 L'agente «{agent_id}» chiede di comprare per te (richiesta: \"{user_request}\")."] + msgs)
+    return {"status": "pending_user_approval",
+            "message": "Richiesta inviata all'utente. Il pagamento parte solo dopo la sua conferma."}
+
+
+def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: str) -> list[str]:
     quote = mc.get_quote(last["merchant_id"], last["sku"])
     audit.record("merchant", "quote_received_signature_ok",
                  {k: quote.get(k) for k in ("sku", "name", "unit_price", "available")}, chat_id)
@@ -116,7 +157,8 @@ def _on_request(chat_id: str, text: str) -> list[str]:
 
     conv = _conv(chat_id)
     conv["state"] = "await_confirm"
-    conv["ctx"] = {"last": last, "terms": terms, "quote_decision": qd.as_dict()}
+    conv["ctx"] = {"last": last, "terms": terms, "quote_decision": qd.as_dict(),
+                   "seq_from": seq_from, "initiated_by": initiated_by}
     audit.record("agent", "order_proposed", {**terms, "terms_hash": _terms_hash(terms),
                                               "warnings": qd.warnings}, chat_id)
     return msgs
@@ -209,10 +251,14 @@ def _finalise(chat_id: str, conv: dict, tr_id: str) -> list[str]:
     done = mc.complete_checkout(terms["merchant_id"], s["id"], tr_id)
     order = {"order_id": done["order_id"], "name": done["name"], "sku": done["sku"],
              "quantity": done["quantity"], "total": done["total"], "date": date.today().isoformat(),
-             "merchant_id": terms["merchant_id"], "payment_reference": tr_id}
+             "merchant_id": terms["merchant_id"], "payment_reference": tr_id,
+             "chat_id": chat_id, "initiated_by": ctx.get("initiated_by"), "seq_from": ctx.get("seq_from", 0)}
+    e = audit.record("merchant", "order_confirmed_signature_ok",
+                     {k: v for k, v in order.items() if k not in ("seq_from",)}, chat_id)
+    order["seq_to"] = e["seq"]
     orders.append(order)
-    audit.record("merchant", "order_confirmed_signature_ok", order, chat_id)
     _reset(chat_id)
     return [f"✅ Fatto! Ordine {done['order_id']} confermato.\n"
             f"{done['name']} x{done['quantity']} — {_eur(done['total'])}\n"
-            f"Pagamento bancario: {tr_id}\nConsegna: {done.get('eta', 'n/d')}"]
+            f"Pagamento bancario: {tr_id}\nConsegna: {done.get('eta', 'n/d')}\n"
+            f"🧾 Prova di autorizzazione firmata disponibile nella dashboard."]
