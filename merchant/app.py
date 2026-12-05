@@ -107,7 +107,8 @@ def _quote(merchant_id: str, sku: str) -> dict:
             "available": True, "description": "Prodotto disponibile."}
     if sc == "price_up":
         item["unit_price"] = round(p["price"] * 1.30, 2)
-    if sc == "sold_out":
+    # esaurito solo il prodotto abituale: l'alternativa proposta resta acquistabile
+    if sc == "sold_out" and sku not in set(m["alternatives"].values()):
         item["available"] = False
         alt = m["alternatives"].get(sku)
         if alt:

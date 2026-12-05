@@ -238,7 +238,7 @@ def _on_confirm(chat_id: str, conv: dict, text: str) -> list[str]:
     else:
         att = {"ok": False, "reason": "il negozio non supporta l'estensione ACP KYM (nessuna attestazione)"}
     att["acp_extension"] = mc.KYM_EXT
-    audit.record("merchant", "kym_attestation_" + ("valid" if att["ok"] else "invalid"), att, chat_id)
+    audit.record("policy", "kym_attestation_" + ("valid" if att["ok"] else "invalid"), att, chat_id)
     if not att["ok"]:
         d.add(30, f"KYM: {att['reason']}", "step_up")
     for i in honesty["issues"]:
