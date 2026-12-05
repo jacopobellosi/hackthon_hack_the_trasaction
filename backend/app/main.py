@@ -170,7 +170,7 @@ def kym_verify(merchant_id: str, attest: bool = False):
 
 @app.get("/api/kym-last")
 def kym_last():
-    return orchestrator.last_kym
+    return {**orchestrator.last_kym, "checkout": orchestrator.last_checkout or None}
 
 
 # --- Registro aperto (API pubblica in lettura) -------------------------------------------
@@ -199,9 +199,17 @@ def reset():
     guardian.pending.clear()
     guardian.executed.clear()
     registry.reload_demo()
+    orchestrator.last_kym.clear()
+    orchestrator.last_checkout.clear()
     return {"ok": True}
 
 
 @app.get("/")
 def dashboard():
     return FileResponse(ROOT / "dashboard" / "index.html")
+
+
+@app.get("/kym.css")
+def dashboard_css():
+    # CSS generato in locale con Tailwind: la demo funziona anche senza internet.
+    return FileResponse(ROOT / "dashboard" / "kym.css", media_type="text/css")

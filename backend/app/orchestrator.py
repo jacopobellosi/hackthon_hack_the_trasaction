@@ -15,6 +15,7 @@ from .policy import Decision
 
 conversations: dict[str, dict] = {}
 last_kym: dict = {}
+last_checkout: dict = {}   # offerta approvata vs checkout firmato, per la dashboard
 orders: list[dict] = []
 
 
@@ -123,6 +124,7 @@ def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, qu
         pass
     v = kym.verify_merchant(merchant_id, offered_price=offered, usual_price=usual)
     last_kym.clear(); last_kym.update(v)
+    last_checkout.clear()
     audit.record("policy", f"kym_identity_{v['decision']}", {"merchant_id": merchant_id, "agent_id": agent_id,
                  "risk": v["risk"], "failed": [c["label"] for c in v["checks"] if c["ok"] is False]}, chat_id)
     if v["decision"] == "block":
@@ -149,6 +151,41 @@ def external_request(chat_id: str, agent_id: str, merchant_id: str, sku: str, qu
             "message": "Richiesta inviata all'utente. Il pagamento parte solo dopo la sua conferma."}
 
 
+def _save_checkout(terms: dict, session: dict, honesty: dict, att: dict) -> None:
+    reg = mc.registry_entry(terms["merchant_id"])
+    payee = session.get("payee", {})
+    found = {i["type"]: i["text"] for i in honesty["issues"]}
+    payee_ok = (payee.get("bank_id"), payee.get("account_id")) == (reg["payee_bank_id"], reg["payee_account_id"])
+    total_ok = abs((session.get("total") or 0) - terms["total"]) <= 0.01
+    checks = [
+        {"label": "firma del negozio", "ok": True, "detail": "checkout firmato Ed25519, firma verificata",
+         "why": "Nessuno in mezzo può cambiare prezzo, prodotto o IBAN senza che ce ne accorgiamo."},
+        {"label": "stesso prodotto", "ok": "silent_downgrade" not in found, "detail": found.get("silent_downgrade", session.get("name")),
+         "why": "Il negozio non può cambiare prodotto dopo che hai detto sì."},
+        {"label": "stesso prezzo", "ok": "overcharge" not in found, "detail": found.get("overcharge", f"{session.get('unit_price', 0):.2f} EUR"),
+         "why": "Il prezzo approvato è quello che si paga, non un centesimo in più."},
+        {"label": "nessun costo nascosto", "ok": "phantom_fee" not in found, "detail": found.get("phantom_fee", "nessuna voce extra"),
+         "why": "I costi aggiunti all'ultimo momento sono il trucco più comune: l'utente non li vede, l'agente sì."},
+        {"label": "totale = totale approvato", "ok": total_ok,
+         "detail": f"{session.get('total', 0):.2f} EUR" + ("" if total_ok else f" invece di {terms['total']:.2f} EUR approvati"),
+         "why": "Si paga esattamente il totale che l'utente ha visto e approvato, non un centesimo in più."},
+        {"label": "soldi al conto del negozio", "ok": payee_ok,
+         "detail": payee.get("account_id") if payee_ok else f"{payee.get('account_id')} invece di {reg['payee_account_id']}",
+         "why": "Se il conto di destinazione cambia al checkout, qualcuno sta dirottando il pagamento."},
+        {"label": "attestato KYM (estensione ACP)", "ok": att["ok"], "detail": att["reason"],
+         "why": "Il negozio presenta un attestato firmato da un ente terzo, valido 24 ore. Senza, decide l'utente."},
+    ]
+    last_checkout.clear()
+    last_checkout.update({
+        "merchant_id": terms["merchant_id"],
+        "offer": {"name": terms.get("name"), "unit_price": terms["unit_price"], "quantity": terms["quantity"],
+                  "total": terms["total"]},
+        "checkout": {"line_items": session.get("line_items", []), "total": session.get("total"),
+                     "acp_extensions": [e.get("name") for e in (session.get("capabilities") or {}).get("extensions", [])]},
+        "checks": checks,
+    })
+
+
 def _kym_line(v: dict) -> str:
     ok = sum(1 for c in v["checks"] if c["ok"])
     return f"{ok}/{len(v['checks'])} controlli superati ({v['legal_name'] or v['merchant_id']}, {v['domain'] or '?'})"
@@ -157,6 +194,7 @@ def _kym_line(v: dict) -> str:
 def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: str) -> list[str]:
     v = kym.verify_merchant(last["merchant_id"])
     last_kym.clear(); last_kym.update(v)
+    last_checkout.clear()
     audit.record("policy", f"kym_identity_{v['decision']}", {"merchant_id": v["merchant_id"], "risk": v["risk"],
                  "failed": [c["label"] for c in v["checks"] if c["ok"] is False]}, chat_id)
     if v["decision"] == "block":
@@ -243,6 +281,7 @@ def _on_confirm(chat_id: str, conv: dict, text: str) -> list[str]:
         d.add(30, f"KYM: {att['reason']}", "step_up")
     for i in honesty["issues"]:
         d.add(100, f"checkout disonesto ({i['type']}): {i['text']}", "block")
+    _save_checkout(terms, session, honesty, att)
     audit.record("policy", f"decision_{d.decision}", d.as_dict(), chat_id)
     ctx["session"] = session
 

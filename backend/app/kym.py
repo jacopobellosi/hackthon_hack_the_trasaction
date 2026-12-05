@@ -96,12 +96,39 @@ def manifest_published(site_url: str) -> bool:
         return False
 
 
+# Per ogni controllo: da dove prendiamo il dato e perche' conta. Mostrato in dashboard e nell'attestato.
+EXPLAIN = {
+    "manifest del negozio": ("Profilo pubblico del negozio",
+                             "Senza un'identità dichiarata non c'è niente da verificare: è già un segnale."),
+    "partita IVA": ("Registro IVA europeo (VIES, Commissione UE)",
+                    "Un'azienda vera è registrata. Un truffatore di solito non ha una P.IVA valida o ne inventa una."),
+    "P.IVA nel sito = P.IVA dichiarata": ("Footer della homepage del negozio",
+                                          "In Italia la P.IVA in homepage è obbligatoria. Se manca o è diversa, il sito non è "
+                                          "dell'azienda che dice di essere."),
+    "eta' del sito": ("Log pubblici dei certificati HTTPS (crt.sh)",
+                      "I siti truffa vivono poche settimane: nascono, incassano, spariscono. Un negozio vero ha una storia."),
+    "dominio originale": ("Confronto con i marchi noti (0→o, 1→l, rn→m...)",
+                          "I cloni usano domini quasi uguali, come aur0ra con lo zero: ingannano l'occhio umano e anche l'agente."),
+    "IBAN intestato al negozio": ("Verification of Payee della banca",
+                                  "I soldi devono arrivare all'azienda, non al conto di un privato o di un prestanome."),
+    "chiave ACP sul dominio": ("https://<dominio>/.well-known/acp.json",
+                               "Lega il checkout firmato al dominio: chi non controlla il sito non può firmare a nome del negozio."),
+    "estensione del dominio": ("Nome del dominio",
+                               ".shop, .xyz, .top costano pochissimo e sono le più usate dai siti truffa. Da sola non basta, ma pesa."),
+    "troppo bello per essere vero": ("Prezzo abituale, dalle tue ricevute",
+                                     "Uno sconto enorme su un prodotto che compri sempre è l'esca classica dei negozi falsi."),
+    "reputazione": ("Registro aperto: solo pagamenti verificati e contestazioni accolte",
+                    "Le recensioni si comprano, i pagamenti andati a buon fine no."),
+}
+
+
 def verify_merchant(merchant_id: str, offered_price: float | None = None, usual_price: float | None = None) -> dict:
     m = KYM["merchants"].get(merchant_id)
     checks: list[dict] = []
 
     def chk(ok: bool | None, label: str, detail: str, weight: int):
-        checks.append({"ok": ok, "label": label, "detail": detail, "weight": weight})
+        source, why = EXPLAIN.get(label, ("", ""))
+        checks.append({"ok": ok, "label": label, "detail": detail, "weight": weight, "source": source, "why": why})
 
     if not m:
         chk(False, "manifest del negozio", "il negozio non pubblica identita' verificabile", 60)
@@ -140,7 +167,8 @@ def verify_merchant(merchant_id: str, offered_price: float | None = None, usual_
     risk = sum(c["weight"] for c in checks if c["ok"] is False)
     decision = "block" if risk >= 60 else "ask_user" if risk >= 20 else "proceed"
     return {"merchant_id": merchant_id, "domain": m and m["domain"], "legal_name": m and m["legal_name"],
-            "decision": decision, "risk": risk, "checks": checks, "reputation": rep}
+            "decision": decision, "risk": risk, "thresholds": {"ask_user": 20, "block": 60},
+            "checks": checks, "reputation": rep}
 
 
 def check_checkout(offer: dict, session: dict) -> dict:

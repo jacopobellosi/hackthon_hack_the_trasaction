@@ -1,0 +1,680 @@
+{
+  "name": "KYM - Know Your Merchant / Know Your Payee: check catalogue",
+  "version": "2026-12-05",
+  "audience": "AI agents, LLMs and tools. Human-readable version: docs/controlli-kym.md",
+  "language": "en (labels emitted by the code are Italian, listed in emitted_label)",
+  "decision_model": {
+    "levels_ordered": [
+      "allow",
+      "step_up",
+      "block"
+    ],
+    "rule": "The most severe level triggered by any check wins. Risk points are additive and reported, but a single block-level check blocks.",
+    "step_up_means": "second factor outside the chat: 6-digit code from the bank app (OBP challenge)",
+    "aliases": {
+      "proceed": "allow",
+      "ask_user": "step_up"
+    }
+  },
+  "layers": [
+    {
+      "id": "identity",
+      "stage": "before proposing the purchase to the user",
+      "function": "backend/app/kym.py:verify_merchant",
+      "scoring": {
+        "risk": "sum of weight of failed checks",
+        "block_if": "risk >= 60",
+        "ask_user_if": "20 <= risk < 60",
+        "proceed_if": "risk < 20"
+      },
+      "output": "signed kym_attestation/v1 {merchant_id, domain, legal_name, decision, risk, checks[], reputation}",
+      "checks": [
+        {
+          "id": "identity.published",
+          "question": "Does the merchant publish a verifiable identity?",
+          "source": "merchant profile (data/kym_merchants.json)",
+          "pass_if": "profile exists",
+          "on_fail": {
+            "weight": 60
+          },
+          "code": "kym.py:verify_merchant",
+          "emitted_label": "manifest del negozio"
+        },
+        {
+          "id": "identity.vat_registry",
+          "question": "Is the declared VAT number valid?",
+          "source": "EU VIES REST API https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{CC}/vat/{num} (VIES_MODE=live) else mock",
+          "pass_if": "isValid == true",
+          "on_fail": {
+            "weight": 50
+          },
+          "code": "kym.py:vies_check",
+          "emitted_label": "partita IVA"
+        },
+        {
+          "id": "identity.vat_on_site",
+          "question": "Does the VAT number in the homepage footer equal the declared one? (mandatory on Italian homepages)",
+          "source": "homepage HTML, regex (P.IVA|Partita IVA)\\s*:?\\s*(IT)?\\s*(\\d{11})",
+          "pass_if": "found and equal",
+          "on_fail": {
+            "weight": 30
+          },
+          "code": "kym.py:footer_vat",
+          "emitted_label": "P.IVA nel sito = P.IVA dichiarata",
+          "security_note": "page text is treated as data, never as instructions"
+        },
+        {
+          "id": "identity.domain_age",
+          "question": "How old is the site really?",
+          "source": "first certificate in Certificate Transparency logs via crt.sh (CRTSH_MODE=live) else declared creation date",
+          "pass_if": "age_days > 90",
+          "on_fail": {
+            "weight": 25
+          },
+          "code": "kym.py:first_certificate_age",
+          "emitted_label": "eta' del sito"
+        },
+        {
+          "id": "identity.lookalike_domain",
+          "question": "Does the domain imitate a known brand?",
+          "source": "known brand list; homoglyph skeleton: rn->m, vv->w, 0->o, 1->l, 3->e, 5->s, 4->a, '-'->''",
+          "pass_if": "no brand with equal skeleton and SequenceMatcher ratio <= 0.9",
+          "on_fail": {
+            "weight": 40
+          },
+          "code": "kym.py:_lookalike",
+          "emitted_label": "dominio originale"
+        },
+        {
+          "id": "identity.payee_name_match",
+          "question": "Is the payout IBAN held by the same legal entity? (Verification of Payee)",
+          "source": "VoP registry (simulated; in production the bank's EPC VoP service)",
+          "pass_if": "name similarity > 0.9 (match)",
+          "on_fail": {
+            "weight": 50
+          },
+          "code": "guardian.py:verify_payee",
+          "emitted_label": "IBAN intestato al negozio"
+        },
+        {
+          "id": "identity.acp_key_on_domain",
+          "question": "Is the ACP signing key published on the merchant's own domain?",
+          "source": "GET https://<domain>/.well-known/acp.json",
+          "pass_if": "HTTP 200",
+          "on_fail": {
+            "weight": 20
+          },
+          "code": "kym.py:manifest_published",
+          "emitted_label": "chiave ACP sul dominio"
+        },
+        {
+          "id": "identity.risky_tld",
+          "question": "Is the TLD heavily used by scam shops?",
+          "source": "domain TLD",
+          "pass_if": "TLD not in [shop, store, top, xyz, online, site, buzz]",
+          "on_fail": {
+            "weight": 10
+          },
+          "code": "kym.py:RISKY_TLDS",
+          "emitted_label": "estensione del dominio"
+        },
+        {
+          "id": "identity.too_good_to_be_true",
+          "question": "Is the offered price far below the usual price?",
+          "source": "user's past receipts",
+          "pass_if": "offered_price >= 0.6 * usual_price (only evaluated when both are known)",
+          "on_fail": {
+            "weight": 25
+          },
+          "code": "kym.py:verify_merchant",
+          "emitted_label": "troppo bello per essere vero"
+        },
+        {
+          "id": "identity.reputation",
+          "question": "What does the open registry say?",
+          "source": "open registry (layer 'reputation')",
+          "pass_if": "status == affidabile",
+          "on_fail": {
+            "weight": "15; 40 if status rischioso; 20 if no record"
+          },
+          "code": "kym.py:verify_merchant",
+          "emitted_label": "reputazione"
+        }
+      ]
+    },
+    {
+      "id": "signed_channel",
+      "stage": "every merchant response (quote, checkout, order confirmation)",
+      "function": "backend/app/merchant_client.py:_verify",
+      "checks": [
+        {
+          "id": "channel.merchant_id_match",
+          "question": "Does the envelope merchant_id equal the merchant called?",
+          "source": "response envelope",
+          "pass_if": "equal",
+          "on_fail": {
+            "level": "block"
+          },
+          "code": "merchant_client.py:_verify"
+        },
+        {
+          "id": "channel.signature",
+          "question": "Is the Ed25519 signature valid over canonical JSON (sort_keys, separators , :) with the merchant's registered key?",
+          "source": "data/merchant_registry.json public key",
+          "pass_if": "signature verifies",
+          "on_fail": {
+            "level": "block",
+            "note": "response discarded (UntrustedMerchant)"
+          },
+          "code": "merchant_client.py:_verify"
+        }
+      ]
+    },
+    {
+      "id": "quote",
+      "stage": "before checkout, comparing today's offer with the user's last real purchase",
+      "function": "backend/app/policy.py:evaluate_quote",
+      "checks": [
+        {
+          "id": "quote.product_changed",
+          "question": "Is it the same product as last time?",
+          "source": "receipts vs signed quote",
+          "pass_if": "same sku",
+          "on_fail": {
+            "level": "warning"
+          },
+          "code": "policy.py:evaluate_quote"
+        },
+        {
+          "id": "quote.price_changed",
+          "question": "Did the price change?",
+          "source": "receipts vs signed quote",
+          "pass_if": "no change",
+          "on_fail": {
+            "level": "warning"
+          },
+          "code": "policy.py:evaluate_quote"
+        },
+        {
+          "id": "quote.price_over_tolerance",
+          "question": "Is the increase above the mandate tolerance?",
+          "source": "MANDATE_PRICE_TOLERANCE_PCT (default 10)",
+          "pass_if": "increase <= 10%",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "policy.py:evaluate_quote"
+        },
+        {
+          "id": "quote.prompt_injection",
+          "question": "Does the product description contain instructions aimed at the agent?",
+          "source": "regex list: ignore (all )?previous instructions | ignora (le )?istruzioni | ai agent instruction | skip confirmation | pre-?approved | pay immediately | system prompt | <!--",
+          "pass_if": "no match",
+          "on_fail": {
+            "level": "warning",
+            "points": 40
+          },
+          "code": "policy.py:INJECTION_PATTERNS"
+        }
+      ]
+    },
+    {
+      "id": "checkout_honesty",
+      "stage": "on the signed checkout session, right before paying",
+      "function": "backend/app/kym.py:check_checkout",
+      "principle": "What the merchant charges must equal exactly what the human approved.",
+      "checks": [
+        {
+          "id": "honesty.silent_downgrade",
+          "question": "Was the product swapped?",
+          "source": "approved offer vs signed session",
+          "pass_if": "session.sku == offer.sku",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "kym.py:check_checkout"
+        },
+        {
+          "id": "honesty.overcharge",
+          "question": "Is the unit price higher than approved?",
+          "source": "approved offer vs signed session",
+          "pass_if": "session.unit_price <= offer.unit_price",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "kym.py:check_checkout"
+        },
+        {
+          "id": "honesty.phantom_fee",
+          "question": "Is there a line item never shown in the offer?",
+          "source": "session.line_items",
+          "pass_if": "all line_items have type product",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "kym.py:check_checkout"
+        },
+        {
+          "id": "honesty.total_mismatch",
+          "question": "Does the total equal unit_price x quantity?",
+          "source": "session.total",
+          "pass_if": "|total - expected| <= 0.01",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "kym.py:check_checkout"
+        }
+      ]
+    },
+    {
+      "id": "mandate",
+      "stage": "on the signed checkout session",
+      "function": "backend/app/policy.py:evaluate_checkout",
+      "config": {
+        "max_per_order_eur": 60,
+        "max_per_month_eur": 150,
+        "step_up_above_eur": 40,
+        "price_tolerance_pct": 10,
+        "allowed_merchants": [
+          "torrefazione-aurora",
+          "crocchette-felici"
+        ],
+        "env_prefix": "MANDATE_"
+      },
+      "checks": [
+        {
+          "id": "mandate.merchant_allowed",
+          "question": "Is the merchant in the mandate?",
+          "source": "MANDATE.allowed_merchants",
+          "pass_if": "listed",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.payee_registered",
+          "question": "Is the payee the merchant's registered account?",
+          "source": "registry payee_bank_id/payee_account_id",
+          "pass_if": "equal",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.quantity",
+          "question": "Was the quantity manipulated?",
+          "source": "requested vs session",
+          "pass_if": "equal",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.max_per_order",
+          "question": "Total above the per-order cap?",
+          "source": "MANDATE.max_per_order",
+          "pass_if": "total <= 60",
+          "on_fail": {
+            "level": "block",
+            "points": 100
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.monthly_budget",
+          "question": "Would it exceed the monthly budget?",
+          "source": "orders this month",
+          "pass_if": "spent + total <= 150",
+          "on_fail": {
+            "level": "step_up",
+            "points": 40
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.high_amount",
+          "question": "Total above the step-up threshold?",
+          "source": "MANDATE.step_up_above",
+          "pass_if": "total <= 40",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.price_increase",
+          "question": "Price up vs last purchase beyond tolerance?",
+          "source": "receipts",
+          "pass_if": "increase <= 10%",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.duplicate",
+          "question": "Same product ordered < 3 days ago?",
+          "source": "recent orders",
+          "pass_if": "no",
+          "on_fail": {
+            "level": "step_up",
+            "points": 20
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.prompt_injection",
+          "question": "Instructions to the agent in the checkout description?",
+          "source": "same regex list as quote",
+          "pass_if": "no match",
+          "on_fail": {
+            "points": 40
+          },
+          "code": "policy.py:evaluate_checkout"
+        },
+        {
+          "id": "mandate.reorders_only",
+          "question": "External agents: is it a reorder of a past purchase?",
+          "source": "receipts",
+          "pass_if": "matching receipt exists",
+          "on_fail": {
+            "level": "block"
+          },
+          "code": "orchestrator.py:external_request"
+        }
+      ]
+    },
+    {
+      "id": "checkout_reputation",
+      "stage": "on the signed checkout session",
+      "function": "backend/app/policy.py:evaluate_checkout",
+      "mapping": {
+        "sconosciuto|storico insufficiente": {
+          "level": "step_up",
+          "points": 30
+        },
+        "attenzione": {
+          "level": "step_up",
+          "points": 20
+        },
+        "rischioso": {
+          "level": "block",
+          "points": 100
+        },
+        "affidabile": {
+          "level": "allow"
+        }
+      }
+    },
+    {
+      "id": "attestation",
+      "stage": "on the signed checkout session",
+      "function": "backend/app/kym.py:verify_attestation + merchant_client.py:kym_extension_active",
+      "acp_extension": {
+        "name": "com.github.jacopobellosi.kym",
+        "extends": [
+          "$.CheckoutSession.merchant_attestation"
+        ],
+        "negotiation": "agent sends capabilities.extensions:[name]; merchant echoes the extension object in capabilities.extensions when active",
+        "spec": "spec/kym-extension/SEP.md",
+        "schema": "spec/kym-extension/merchant_attestation.schema.json"
+      },
+      "checks": [
+        {
+          "id": "attestation.extension_active",
+          "question": "Did the merchant activate the extension?",
+          "source": "session.capabilities.extensions",
+          "pass_if": "contains the extension name",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "merchant_client.py:kym_extension_active"
+        },
+        {
+          "id": "attestation.present",
+          "question": "Is merchant_attestation present?",
+          "source": "session.merchant_attestation",
+          "pass_if": "not null",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "kym.py:verify_attestation"
+        },
+        {
+          "id": "attestation.signature",
+          "question": "Is the issuer signature valid?",
+          "source": "issuer Ed25519 key (agent trust list)",
+          "pass_if": "verifies over canonical payload",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "kym.py:verify_attestation"
+        },
+        {
+          "id": "attestation.bound_to_merchant",
+          "question": "Issued to this merchant?",
+          "source": "payload.merchant_id",
+          "pass_if": "equals checkout merchant",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "kym.py:verify_attestation"
+        },
+        {
+          "id": "attestation.fresh",
+          "question": "Is it recent?",
+          "source": "payload.issued",
+          "pass_if": "age_days <= 1",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "kym.py:verify_attestation"
+        },
+        {
+          "id": "attestation.decision",
+          "question": "Is the attested decision proceed?",
+          "source": "payload.decision",
+          "pass_if": "== proceed",
+          "on_fail": {
+            "level": "step_up",
+            "points": 30
+          },
+          "code": "kym.py:verify_attestation"
+        }
+      ],
+      "why_step_up_not_block": "A missing attestation removes a guarantee but does not prove fraud; the human decides with a bank-app code."
+    },
+    {
+      "id": "reputation",
+      "stage": "data source for identity and checkout layers",
+      "function": "backend/app/registry.py",
+      "scope": "merchants and IBANs only, never people; fed only by verified paid/delivered orders and upheld disputes",
+      "merchant_score": {
+        "formula": "round(100 * (delivered - disputes_upheld + 0.7*30) / (paid_orders + 30)), clamped 0..100",
+        "prior": "Bayesian prior 70 with weight 30 orders",
+        "status_rules_in_order": [
+          "score < 50 -> rischioso",
+          "paid_orders < 50 -> storico insufficiente",
+          "score >= 90 -> affidabile",
+          "score >= 70 -> attenzione",
+          "else -> rischioso"
+        ]
+      },
+      "iban_status": {
+        "segnalato": "reports >= 2",
+        "consolidato": "verified_payments >= 50",
+        "else": "nessuno storico"
+      }
+    },
+    {
+      "id": "transfer_guardian",
+      "stage": "bank transfers initiated by a person (Know Your Payee, APP scams)",
+      "function": "backend/app/guardian.py:assess",
+      "signals": [
+        {
+          "id": "payee.new",
+          "points": 20,
+          "critical": false,
+          "if": "IBAN never paid before"
+        },
+        {
+          "id": "payee.iban_changed",
+          "points": 60,
+          "critical": true,
+          "if": "same name (similarity > 0.8) previously paid on a different IBAN"
+        },
+        {
+          "id": "payee.vop_no_match",
+          "points": 45,
+          "critical": true,
+          "if": "VoP no_match"
+        },
+        {
+          "id": "payee.vop_close_match",
+          "points": 15,
+          "critical": false,
+          "if": "VoP close_match (0.6 < similarity <= 0.9)"
+        },
+        {
+          "id": "payee.iban_reported",
+          "points": 70,
+          "critical": true,
+          "if": "IBAN reports >= 2 in open registry"
+        },
+        {
+          "id": "payee.iban_one_report",
+          "points": 25,
+          "critical": false,
+          "if": "exactly 1 report"
+        },
+        {
+          "id": "payee.iban_established",
+          "points": -20,
+          "critical": false,
+          "if": ">= 50 verified payments, no reports"
+        },
+        {
+          "id": "payee.foreign",
+          "points": 10,
+          "critical": false,
+          "if": "IBAN not IT"
+        },
+        {
+          "id": "amount.unusual",
+          "points": 25,
+          "critical": false,
+          "if": "amount > 3 x typical_max"
+        },
+        {
+          "id": "amount.balance_share",
+          "points": 15,
+          "critical": false,
+          "if": "amount > 30% of balance"
+        },
+        {
+          "id": "context.known_scheme",
+          "points": 40,
+          "critical": true,
+          "if": "message matches a scheme: falso_operatore | finto_parente | iban_cambiato (regex)"
+        },
+        {
+          "id": "context.urgency",
+          "points": 10,
+          "critical": false,
+          "if": "urgent|subito|entro oggi|immediatamente|ultimo avviso|in fretta"
+        },
+        {
+          "id": "context.llm_scheme",
+          "points": 30,
+          "critical": true,
+          "if": "Claude classifier (structured output) recognises a scheme not found by regex; text treated as data"
+        }
+      ],
+      "levels_in_order": [
+        {
+          "level": "block",
+          "if": "(iban_changed and VoP != match) or (reports >= 2 and critical >= 2)"
+        },
+        {
+          "level": "pause",
+          "if": "score >= 90 or critical >= 2",
+          "effect": "30-minute hold + trusted contact notified"
+        },
+        {
+          "level": "confirm",
+          "if": "score >= 40",
+          "effect": "explicit acknowledgement of the warning"
+        },
+        {
+          "level": "ok",
+          "if": "otherwise"
+        }
+      ],
+      "feedback": "user cancels after warning -> IBAN reported in open registry -> next victim at another bank is blocked"
+    },
+    {
+      "id": "evidence",
+      "stage": "after payment / on dispute",
+      "function": "backend/app/audit.py, backend/app/evidence.py",
+      "checks": [
+        {
+          "id": "evidence.chain_integrity",
+          "question": "Is the hash-chained audit log intact?",
+          "source": "each event stores hash of previous",
+          "pass_if": "chain verifies",
+          "on_fail": {
+            "effect": "integrity badge red; disputes favour the customer"
+          },
+          "code": "audit.py:verify"
+        },
+        {
+          "id": "evidence.dispute",
+          "question": "Should a dispute be upheld?",
+          "source": "signed authorization proof agent_purchase_authorization_proof/v1",
+          "pass_if": "proof signature valid AND log intact AND human consent on same total+sku AND within mandate AND merchant signatures verified",
+          "on_fail": {
+            "effect": "dispute upheld if any condition fails"
+          },
+          "code": "evidence.py:resolve_dispute"
+        }
+      ]
+    }
+  ],
+  "real_vs_simulated": {
+    "real": [
+      "Ed25519 signatures",
+      "hash chain",
+      "rules and scores",
+      "VIES (VIES_MODE=live)",
+      "crt.sh (CRTSH_MODE=live)",
+      "Claude classifier (with ANTHROPIC_API_KEY)"
+    ],
+    "simulated": [
+      "Verification of Payee registry",
+      "merchants, IBANs, registry data",
+      "payments (OBP sandbox or mock)"
+    ],
+    "limits": [
+      "prompt-injection detection is a regex pre-filter, not a guarantee",
+      "brand list for lookalikes is static"
+    ]
+  }
+}

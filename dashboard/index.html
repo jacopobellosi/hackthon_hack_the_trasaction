@@ -3,26 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Riordina — agente di acquisto con mandato</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<title>KYM — Know Your Merchant per agenti AI</title>
+<link rel="stylesheet" href="/kym.css">
 <style>
   .bubble { white-space: pre-wrap; }
   .ev-new { animation: flash 1.2s ease-out; }
   @keyframes flash { from { background: #fef3c7; } to { background: transparent; } }
+  .chk-new { animation: pop .35s ease-out both; }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800 h-screen flex flex-col">
 <header class="bg-slate-900 text-white px-6 py-3 flex items-center gap-4">
   <div class="text-xl font-bold">🔎 KYM</div>
-  <div class="text-slate-400 text-sm">Know Your Merchant: gli agenti pagano solo negozi reali e checkout onesti.</div>
-  <div class="ml-auto flex items-center gap-2 text-sm">
-    <span class="text-slate-400">Scenario negozio:</span>
-    <button data-sc="normal" class="sc px-3 py-1 rounded bg-slate-700">Normale</button>
+  <div class="text-slate-400 text-sm">Know Your Merchant: gli agenti AI pagano solo negozi reali e checkout onesti.</div>
+  <div class="ml-auto flex items-center gap-2 text-sm flex-wrap justify-end">
+    <span class="text-slate-400">Negozio:</span>
+    <button data-sc="normal" class="sc px-3 py-1 rounded bg-amber-500">Normale</button>
     <button data-sc="price_up" class="sc px-3 py-1 rounded bg-slate-700">Prezzo +30%</button>
     <button data-sc="sold_out" class="sc px-3 py-1 rounded bg-slate-700">Esaurito</button>
     <button data-sc="phantom_fee" class="sc px-3 py-1 rounded bg-slate-700">💸 Costo fantasma</button>
     <button data-sc="downgrade" class="sc px-3 py-1 rounded bg-slate-700">🔄 Prodotto sostituito</button>
-    <button data-sc="attack" class="sc px-3 py-1 rounded bg-slate-700">🦹 Attacco</button>
+    <button data-sc="attack" class="sc px-3 py-1 rounded bg-slate-700">🦹 IBAN dirottato</button>
+    <span class="text-slate-500">|</span>
     <button id="clone" class="px-3 py-1 rounded bg-rose-700">🎭 Agente trova un negozio clone</button>
     <button id="ext" class="px-3 py-1 rounded bg-indigo-600">🤖 Agente esterno (MCP)</button>
     <button id="tamper" class="px-3 py-1 rounded bg-rose-700">✂️ Manometti registro</button>
@@ -31,149 +34,57 @@
 </header>
 
 <main class="flex-1 grid grid-cols-12 gap-4 p-4 overflow-hidden">
-  <!-- Chat -->
-  <section class="col-span-4 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
-    <div class="flex border-b text-sm font-semibold">
-      <button id="tab-ag" class="flex-1 px-4 py-2 bg-slate-900 text-white">🤖 Agente AI</button>
-      <button id="tab-tr" class="flex-1 px-4 py-2">🏦 Bonifico (persone e aziende)</button>
+  <!-- Chat con l'agente -->
+  <section class="col-span-3 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
+    <div class="px-4 py-2 border-b text-sm font-semibold">🤖 Il tuo agente di acquisto</div>
+    <div id="chat" class="flex-1 overflow-y-auto p-3 space-y-2 bg-[#e5ddd5]"></div>
+    <form id="form" class="p-3 border-t flex gap-2">
+      <input id="msg" class="flex-1 border rounded-full px-4 py-2 text-sm" placeholder="riordina il caffè come la settimana scorsa" autocomplete="off">
+      <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
+    </form>
+  </section>
+
+  <!-- KYM: il cuore della demo -->
+  <section class="col-span-6 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
+    <div class="px-5 py-3 border-b">
+      <div class="text-lg font-bold">🔎 Possiamo pagare questo negozio?</div>
+      <div class="text-xs text-slate-500">Prima di ogni pagamento l'agente si fa tre domande. Per ogni controllo: cosa guardiamo, da dove viene il dato, perché conta.</div>
     </div>
-    <div id="pane-ag" class="flex-1 flex flex-col overflow-hidden">
-      <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-2 bg-[#e5ddd5]"></div>
-      <form id="form" class="p-3 border-t flex gap-2">
-        <input id="msg" class="flex-1 border rounded-full px-4 py-2" placeholder="comprami il caffè come l'ultima volta" autocomplete="off">
-        <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
-      </form>
-    </div>
-    <div id="pane-tr" class="hidden flex-1 overflow-y-auto p-4 text-sm space-y-2">
-      <div class="flex flex-wrap gap-1">
-        <button class="pre px-2 py-1 rounded bg-slate-200" data-p="affitto">🏠 Affitto</button>
-        <button class="pre px-2 py-1 rounded bg-rose-100" data-p="operatore">📞 Finto operatore banca</button>
-        <button class="pre px-2 py-1 rounded bg-rose-200" data-p="vittima2">👵 Stessa truffa, altra banca</button>
-        <button class="pre px-2 py-1 rounded bg-rose-100" data-p="fattura">🧾 Fattura IBAN cambiato</button>
-        <button class="pre px-2 py-1 rounded bg-amber-100" data-p="parente">📱 "Mamma, nuovo numero"</button>
-      </div>
-      <input id="t-name" class="w-full border rounded px-2 py-1" placeholder="Beneficiario">
-      <input id="t-iban" class="w-full border rounded px-2 py-1 font-mono" placeholder="IBAN">
-      <div class="flex gap-2"><input id="t-amount" type="number" class="w-1/3 border rounded px-2 py-1" placeholder="Importo €">
-        <input id="t-ref" class="flex-1 border rounded px-2 py-1" placeholder="Causale"></div>
-      <textarea id="t-ctx" rows="3" class="w-full border rounded px-2 py-1" placeholder="Perché fai questo bonifico? (incolla il messaggio, la mail o riassumi la telefonata)"></textarea>
-      <button id="t-send" class="w-full bg-slate-900 text-white rounded py-2">Invia bonifico</button>
-      <div id="t-result"></div>
+    <div id="kym" class="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
+      <div class="text-slate-400 text-center mt-16">Chiedi all'agente di comprare qualcosa, oppure premi <b>🎭 Agente trova un negozio clone</b>.</div>
     </div>
   </section>
 
-  <!-- Banca + mandato -->
-  <section class="col-span-3 flex flex-col gap-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl shadow p-4">
-      <div class="font-semibold mb-2">🏦 App della banca</div>
-      <div id="bank" class="text-sm text-slate-500">Nessuna richiesta di verifica.</div>
-      <div id="contact" class="mt-2"></div>
+  <!-- Banca, ordini, registro -->
+  <section class="col-span-3 flex flex-col gap-3 overflow-hidden">
+    <div class="bg-white rounded-2xl shadow p-3 text-sm">
+      <div class="font-semibold mb-1">🏦 App della banca</div>
+      <div id="bank" class="text-slate-500">Nessuna richiesta di verifica.</div>
     </div>
-    <div class="bg-white rounded-2xl shadow p-4 text-sm">
-      <div class="font-semibold mb-2">🔎 KYM — il negozio è reale?</div>
-      <div id="kym" class="text-slate-500">Nessuna verifica ancora.</div>
-    </div>
-    <div class="bg-white rounded-2xl shadow p-4 text-sm">
-      <div class="font-semibold mb-2">🌐 Registro aperto (negozi e IBAN)</div>
-      <div id="registry"></div>
-    </div>
-    <div class="bg-white rounded-2xl shadow p-4 text-sm">
-      <div class="font-semibold mb-2">📦 Ordini e prove di autorizzazione</div>
+    <div class="bg-white rounded-2xl shadow p-3 text-sm max-h-64 overflow-y-auto">
+      <div class="font-semibold mb-1">📦 Ordini e prove</div>
       <div id="orders" class="text-slate-500">Nessun ordine.</div>
       <div id="dispute" class="mt-2"></div>
     </div>
-    <div class="bg-white rounded-2xl shadow p-4 text-sm">
-      <div class="font-semibold mb-2">📜 Mandato all'agente</div>
-      <div id="mandate"></div>
+    <div class="bg-white rounded-2xl shadow flex flex-col overflow-hidden flex-1 min-h-0">
+      <div class="px-3 py-2 border-b font-semibold flex items-center text-sm">
+        🧾 Registro firmato
+        <span id="integrity" class="ml-auto text-xs px-2 py-1 rounded"></span>
+      </div>
+      <div id="audit" class="flex-1 overflow-y-auto divide-y text-xs"></div>
     </div>
-    <div class="bg-white rounded-2xl shadow p-4 text-sm">
-      <div class="font-semibold mb-2">🔁 Acquisti ricorrenti (dalle ricevute)</div>
-      <div id="recurring"></div>
-    </div>
+    <details class="bg-white rounded-2xl shadow p-3 text-sm">
+      <summary class="font-semibold cursor-pointer">📜 Mandato all'agente</summary>
+      <div id="mandate" class="mt-1"></div>
+    </details>
     <div class="text-xs text-slate-400" id="modes"></div>
-  </section>
-
-  <!-- Audit -->
-  <section class="col-span-5 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
-    <div class="px-4 py-2 border-b font-semibold flex items-center">
-      🧾 Registro delle autorizzazioni
-      <span id="integrity" class="ml-auto text-xs px-2 py-1 rounded"></span>
-    </div>
-    <div id="audit" class="flex-1 overflow-y-auto divide-y text-sm"></div>
   </section>
 </main>
 
 <script>
-const PRESETS = {
-  affitto: {name: 'Immobiliare Navigli Srl', iban: 'IT02A0306909606100000063245', amount: 850, ref: 'Affitto dicembre', ctx: ''},
-  operatore: {name: 'Conto Sicurezza Clienti', iban: 'IT40S0300203280614385714291', amount: 4800, ref: 'Trasferimento fondi',
-    ctx: "Mi ha chiamato l'operatore dell'ufficio antifrode della mia banca: il mio conto è stato violato e devo mettere al sicuro i soldi su un conto di sicurezza. È urgente e non devo parlarne con nessuno."},
-  vittima2: {name: 'Conto Tutela Risparmi', iban: 'IT40S0300203280614385714291', amount: 7200, ref: 'Messa in sicurezza',
-    ctx: "Ho ricevuto una chiamata dalla mia banca, ufficio sicurezza: devo spostare i risparmi su un conto protetto, subito."},
-  fattura: {name: 'Torrefazione Aurora Srl', iban: 'LT213250012345678901', amount: 318.5, ref: 'Fattura 2026/131',
-    ctx: "Email del fornitore: Gentile cliente, per motivi amministrativi il nostro IBAN è cambiato. La preghiamo di usare le nuove coordinate per il saldo della fattura 2026/131."},
-  parente: {name: 'Giulia Bianchi', iban: 'IT98K0760101600000099887766', amount: 1500, ref: 'Aiuto',
-    ctx: "WhatsApp da numero sconosciuto: Mamma ciao sono io, ho cambiato numero perché il telefono è caduto. Mi servono 1500 euro urgente, ti spiego dopo."},
-};
 const $ = (id) => document.getElementById(id);
-function tab(which) {
-  $('pane-tr').classList.toggle('hidden', which !== 'tr'); $('pane-ag').classList.toggle('hidden', which !== 'ag');
-  $('pane-ag').classList.toggle('flex', which === 'ag');
-  $('tab-tr').className = 'flex-1 px-4 py-2 ' + (which === 'tr' ? 'bg-slate-900 text-white' : '');
-  $('tab-ag').className = 'flex-1 px-4 py-2 ' + (which === 'ag' ? 'bg-slate-900 text-white' : '');
-}
-$('tab-tr').onclick = () => tab('tr'); $('tab-ag').onclick = () => tab('ag');
-document.querySelectorAll('.pre').forEach(b => b.onclick = () => {
-  const p = PRESETS[b.dataset.p];
-  $('t-name').value = p.name; $('t-iban').value = p.iban; $('t-amount').value = p.amount; $('t-ref').value = p.ref; $('t-ctx').value = p.ctx;
-  $('t-result').innerHTML = '';
-});
-const LEVEL = {
-  ok: ['✅ Bonifico inviato', 'border-emerald-500', 'Nessun segnale di rischio: nessun attrito.'],
-  executed: ['✅ Bonifico inviato', 'border-emerald-500', ''],
-  confirm: ['⚠️ Controlla prima di inviare', 'border-amber-500', 'Qualcosa non torna: leggi e conferma.'],
-  pause: ['⏸️ Pausa di sicurezza: 30 minuti', 'border-orange-500', 'Il bonifico è sospeso. Abbiamo avvisato il tuo contatto fidato.'],
-  block: ['⛔ Bonifico bloccato', 'border-rose-600', 'Non possiamo inviarlo finché non verifichi l\'IBAN con un canale che conosci.'],
-  cancelled: ['🛟 Annullato', 'border-slate-400', ''],
-};
-let lastTransfer = null;
-function renderTransfer(t) {
-  lastTransfer = t;
-  const a = t.assessment || {};
-  const [title, border, sub] = LEVEL[t.status] || ['', '', ''];
-  let html = `<div class="border-2 ${border} rounded-xl p-3 space-y-2">
-    <div class="text-lg font-bold">${title}</div><div class="text-slate-600">${t.message || sub}</div>`;
-  if (a.scheme_title) html += `<div class="bg-rose-50 rounded p-2"><div class="font-semibold">🧠 ${a.scheme_title}</div><div>${a.explanation}</div></div>`;
-  if (a.signals && a.signals.length) html += `<div class="text-xs">${a.signals.map(s => `<div>${s.kind === 'critical' ? '🔴' : '🟡'} ${s.text} <span class="text-slate-400">+${s.points}</span></div>`).join('')}
-     <div class="text-slate-400">Punteggio di rischio: ${a.score} · Verifica nome beneficiario: ${a.vop.result}${a.vop.real_name ? ' (' + a.vop.real_name + ')' : ''}</div></div>`;
-  if (['pause', 'confirm', 'block'].includes(t.status)) {
-    html += `<button onclick="cancelTr()" class="w-full bg-emerald-600 text-white rounded py-2 font-semibold">Annulla il bonifico</button>`;
-    if (t.status !== 'block') html += `<label class="flex gap-2 text-xs items-center"><input type="checkbox" id="ack"> Ho letto l'avviso e voglio procedere comunque</label>
-      <div class="flex gap-2"><button onclick="confirmTr(false)" class="flex-1 bg-slate-200 rounded py-1 text-xs">Procedi comunque</button>
-      ${t.status === 'pause' ? '<button onclick="confirmTr(true)" class="bg-slate-100 rounded px-2 py-1 text-xs">⏩ salta attesa (demo)</button>' : ''}</div>`;
-  }
-  if (t.status === 'executed' || t.status === 'ok') html += `<div class="text-xs text-slate-500">Rif. bancario ${t.payment_reference || ''}</div>
-    <button onclick="disputeTr()" class="w-full bg-amber-200 rounded py-1">⚖️ Contesta: "sono stato truffato"</button><div id="tr-dispute"></div>`;
-  $('t-result').innerHTML = html + '</div>';
-}
-$('t-send').onclick = async () => {
-  const body = {name: $('t-name').value, iban: $('t-iban').value, amount: parseFloat($('t-amount').value || '0'),
-    reference: $('t-ref').value, context: $('t-ctx').value};
-  renderTransfer(await (await fetch('/api/transfers', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json());
-  refresh();
-};
-async function confirmTr(skip) {
-  const ack = $('ack') && $('ack').checked;
-  renderTransfer(await (await fetch(`/api/transfers/${lastTransfer.id}/confirm`, {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({acknowledged_warning: !!ack, skip_wait_demo: skip})})).json()); refresh();
-}
-async function cancelTr() { renderTransfer(await (await fetch(`/api/transfers/${lastTransfer.id}/cancel`, {method: 'POST'})).json()); refresh(); }
-async function disputeTr() {
-  const r = await (await fetch(`/api/transfers/${lastTransfer.id}/dispute`, {method: 'POST'})).json();
-  $('tr-dispute').innerHTML = `<div class="mt-2 text-xs">${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${k}</div>`).join('')}
-    <div class="font-semibold mt-1">${r.outcome}</div><div class="text-slate-400">${r.evidence.length} eventi firmati nel registro</div></div>`; refresh();
-}
-const chat = document.getElementById('chat');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const chat = $('chat');
 const CHAT_ID = 'demo';
 const actorStyle = {
   user: ['👤', 'bg-blue-100 text-blue-800'],
@@ -183,22 +94,22 @@ const actorStyle = {
   bank: ['🏦', 'bg-emerald-100 text-emerald-800'],
 };
 let seen = 0;
+let lastKymKey = '';
 
 function bubble(text, mine) {
   const d = document.createElement('div');
   d.className = 'flex ' + (mine ? 'justify-end' : 'justify-start');
-  d.innerHTML = `<div class="bubble max-w-[85%] rounded-xl px-3 py-2 shadow text-sm ${mine ? 'bg-[#dcf8c6]' : 'bg-white'}"></div>`;
+  d.innerHTML = `<div class="bubble max-w-[90%] rounded-xl px-3 py-2 shadow text-sm ${mine ? 'bg-[#dcf8c6]' : 'bg-white'}"></div>`;
   d.firstChild.textContent = text;
   chat.appendChild(d);
   chat.scrollTop = chat.scrollHeight;
 }
 
-document.getElementById('form').onsubmit = async (e) => {
+$('form').onsubmit = async (e) => {
   e.preventDefault();
-  const input = document.getElementById('msg');
-  const text = input.value.trim();
+  const text = $('msg').value.trim();
   if (!text) return;
-  input.value = '';
+  $('msg').value = '';
   bubble(text, true);
   const r = await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({chat_id: CHAT_ID, text})});
@@ -212,7 +123,8 @@ document.querySelectorAll('.sc').forEach(b => b.onclick = async () => {
   document.querySelectorAll('.sc').forEach(x => x.classList.replace('bg-amber-500', 'bg-slate-700'));
   b.classList.replace('bg-slate-700', 'bg-amber-500');
 });
-document.getElementById('ext').onclick = async () => {
+
+$('ext').onclick = async () => {
   const r = await fetch('/api/v1/authorize', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({agent_id: 'grok-shopping-bot', merchant_id: 'torrefazione-aurora', sku: 'AUR-ORO-1KG',
       quantity: 10, user_request: 'trovami un buon caffè'})});
@@ -220,8 +132,7 @@ document.getElementById('ext').onclick = async () => {
   bubble('[API agente esterno] → ' + j.status + (j.reasons ? ': ' + j.reasons.join('; ') : ''), false);
   refresh();
 };
-document.getElementById('clone').onclick = async () => {
-  tab('ag');
+$('clone').onclick = async () => {
   const r = await fetch('/api/v1/authorize', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({agent_id: 'chatgpt-shopping', merchant_id: 'torrefazione-aur0ra', sku: 'AUR-ORO-1KG',
       quantity: 1, user_request: 'il mio caffè Aurora, ma trovami il prezzo più basso'})});
@@ -229,9 +140,7 @@ document.getElementById('clone').onclick = async () => {
   bubble('[API agente esterno] → ' + j.status, false);
   refresh();
 };
-document.getElementById('tamper').onclick = async () => {
-  await fetch('/api/demo/tamper', {method: 'POST'}); refresh();
-};
+$('tamper').onclick = async () => { await fetch('/api/demo/tamper', {method: 'POST'}); refresh(); };
 async function showProof(id) {
   const p = await (await fetch('/api/orders/' + id + '/proof')).json();
   const w = window.open('', '_blank'); w.document.write('<pre>' + JSON.stringify(p, null, 2).replace(/</g, '&lt;') + '</pre>');
@@ -240,84 +149,155 @@ async function dispute(id) {
   const r = await (await fetch('/api/disputes', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({order_id: id, reason: 'Non ho autorizzato questo acquisto'})})).json();
   const ok = r.outcome.startsWith('RESPINTA');
-  document.getElementById('dispute').innerHTML = `<div class="rounded-xl p-3 border-2 ${ok ? 'border-emerald-500' : 'border-rose-500'}">
-    <div class="font-semibold">⚖️ Contestazione ${id}: "${r.reason}"</div>
-    ${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${k}</div>`).join('')}
-    <div class="mt-1 font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${r.outcome}</div></div>`;
+  $('dispute').innerHTML = `<div class="rounded-xl p-2 border-2 text-xs ${ok ? 'border-emerald-500' : 'border-rose-500'}">
+    <div class="font-semibold">⚖️ Contestazione ${esc(id)}</div>
+    ${Object.entries(r.checks).map(([k, v]) => `<div>${v ? '✅' : '❌'} ${esc(k)}</div>`).join('')}
+    <div class="mt-1 font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${esc(r.outcome)}</div></div>`;
   refresh();
 }
-document.getElementById('reset').onclick = async () => {
-  await fetch('/api/reset', {method: 'POST'}); chat.innerHTML = ''; document.getElementById('dispute').innerHTML = ''; document.getElementById('audit').innerHTML = ''; seen = 0; refresh();
+$('reset').onclick = async () => {
+  await fetch('/api/reset', {method: 'POST'});
+  chat.innerHTML = ''; $('dispute').innerHTML = ''; $('audit').innerHTML = ''; seen = 0; lastKymKey = '';
+  document.querySelectorAll('.sc').forEach(x => x.classList.replace('bg-amber-500', 'bg-slate-700'));
+  document.querySelector('.sc[data-sc=normal]').classList.replace('bg-slate-700', 'bg-amber-500');
+  refresh();
 };
 
-function eur(x) { return x.toFixed(2).replace('.', ',') + ' €'; }
+function eur(x) { return Number(x).toFixed(2).replace('.', ',') + ' €'; }
+
+// --- KYM: rendering dei controlli -----------------------------------------------------
+function checkRow(c, withWeight) {
+  const ok = c.ok === true, unknown = c.ok === null || c.ok === undefined;
+  const icon = ok ? '✅' : unknown ? '⚪' : '❌';
+  const border = ok ? 'border-emerald-200 bg-emerald-50/40' : unknown ? 'border-slate-200' : 'border-rose-300 bg-rose-50';
+  const pts = withWeight ? (ok ? `<span class="text-slate-400">peso ${c.weight}</span>`
+                                : `<span class="font-bold text-rose-700">+${c.weight} rischio</span>`) : '';
+  return `<div class="chk-new border rounded-lg px-3 py-2 ${border}">
+    <div class="flex items-start gap-2"><span>${icon}</span>
+      <div class="flex-1"><div><b>${esc(c.label)}</b> <span class="text-slate-600">· ${esc(c.detail)}</span></div>
+        ${c.source ? `<div class="text-xs text-slate-500 mt-0.5">🔍 <b>Cosa guardiamo:</b> ${esc(c.source)}</div>` : ''}
+        ${c.why ? `<div class="text-xs text-slate-500">💡 <b>Perché:</b> ${esc(c.why)}</div>` : ''}</div>
+      <div class="text-xs whitespace-nowrap">${pts}</div></div></div>`;
+}
+
+function stepHeader(n, title, badge) {
+  return `<div class="flex items-center gap-2 mb-2"><span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center">${n}</span>
+    <span class="font-bold">${title}</span><span class="ml-auto">${badge || ''}</span></div>`;
+}
+
+const DEC = {
+  proceed: ['✅ Negozio verificato: procedi', 'bg-emerald-100 text-emerald-800'],
+  ask_user: ['⚠️ Dubbi: decide l\'utente', 'bg-amber-100 text-amber-800'],
+  block: ['⛔ Non è reale: blocca', 'bg-rose-200 text-rose-900'],
+};
+
+function renderKym(k) {
+  if (!k.merchant_id) {
+    $('kym').innerHTML = `<div class="text-slate-400 text-center mt-16">Chiedi all'agente di comprare qualcosa, oppure premi <b>🎭 Agente trova un negozio clone</b>.</div>`;
+    return;
+  }
+  const [dlab, dcol] = DEC[k.decision] || ['', ''];
+  const th = k.thresholds || {ask_user: 20, block: 60};
+  const scale = 120, pct = (v) => Math.min(100, v / scale * 100);
+  const failed = k.checks.filter(c => c.ok === false).length;
+  const meter = `<div class="mt-2 mb-3">
+    <div class="relative h-3 rounded-full bg-gradient-to-r from-emerald-200 via-amber-200 to-rose-300">
+      <div class="absolute -top-1 h-5 w-1.5 rounded bg-slate-900" style="left:calc(${pct(k.risk)}% - 3px)"></div>
+      <div class="absolute top-0 h-3 border-l-2 border-white" style="left:${pct(th.ask_user)}%"></div>
+      <div class="absolute top-0 h-3 border-l-2 border-white" style="left:${pct(th.block)}%"></div>
+    </div>
+    <div class="flex text-xs text-slate-500 mt-1"><span>Rischio <b class="text-slate-900">${k.risk} punti</b> (${failed} controlli falliti su ${k.checks.length})</span>
+      <span class="ml-auto">0–${th.ask_user - 1} procedi · ${th.ask_user}–${th.block - 1} chiedi · ${th.block}+ blocca</span></div></div>`;
+
+  let html = `<div class="rounded-xl border p-3">
+    ${stepHeader(1, 'Il negozio è reale?', `<span class="text-xs px-2 py-1 rounded ${dcol}">${dlab}</span>`)}
+    <div class="text-sm"><b>${esc(k.legal_name || k.merchant_id)}</b> <span class="font-mono text-slate-500">${esc(k.domain || '')}</span></div>
+    ${meter}<details ${k.checkout ? '' : 'open'}><summary class="text-xs text-slate-500 cursor-pointer mb-1">${k.checkout ? `Superato: ${k.checks.length - failed}/${k.checks.length} controlli (clicca per rivederli)` : 'I controlli'}</summary>
+    <div class="space-y-1.5">${k.checks.map(c => checkRow(c, true)).join('')}</div></details></div>`;
+
+  // 2. checkout onesto
+  const co = k.checkout;
+  html += `<div class="rounded-xl border p-3">`;
+  if (co) {
+    const allOk = co.checks.every(c => c.ok);
+    const bad = co.checks.filter(c => !c.ok);
+    const badge = allOk ? '<span class="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-800">✅ Checkout onesto</span>'
+      : (bad.every(c => c.label.startsWith('attestato')) ? '<span class="text-xs px-2 py-1 rounded bg-amber-100 text-amber-800">⚠️ Serve il codice della banca</span>'
+                                                         : '<span class="text-xs px-2 py-1 rounded bg-rose-200 text-rose-900">⛔ Checkout disonesto: blocca</span>');
+    const o = co.offer;
+    const lines = co.checkout.line_items.map(li => `<div class="flex ${li.type !== 'product' ? 'text-rose-700 font-semibold' : ''}">
+        <span>${li.type !== 'product' ? '➕ ' : ''}${esc(li.name)}${li.quantity ? ' x' + li.quantity : ''}</span><span class="ml-auto">${eur(li.amount)}</span></div>`).join('');
+    html += stepHeader(2, 'Il checkout è onesto?', badge) + `
+      <div class="grid grid-cols-2 gap-2 mb-2 text-xs">
+        <div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500 mb-1">👤 L'utente ha approvato</div>
+          <div class="flex"><span>${esc(o.name)} x${o.quantity}</span><span class="ml-auto">${eur(o.unit_price * o.quantity)}</span></div>
+          <div class="flex border-t mt-1 pt-1 font-bold"><span>Totale</span><span class="ml-auto">${eur(o.total)}</span></div></div>
+        <div class="rounded-lg ${allOk ? 'bg-slate-50' : 'bg-rose-50'} p-2"><div class="text-slate-500 mb-1">🏪 Il negozio chiede (checkout firmato)</div>
+          ${lines}<div class="flex border-t mt-1 pt-1 font-bold"><span>Totale</span><span class="ml-auto">${eur(co.checkout.total)}</span></div></div>
+      </div>
+      ${co.checkout.acp_extensions.length ? `<div class="text-xs text-slate-500 mb-2">Estensione ACP attiva: <span class="font-mono">${esc(co.checkout.acp_extensions.join(', '))}</span></div>` : ''}
+      <div class="space-y-1.5">${co.checks.map(c => checkRow(c, false)).join('')}</div>`;
+  } else {
+    html += stepHeader(2, 'Il checkout è onesto?') + `<div class="text-xs text-slate-400">${k.decision === 'block'
+      ? 'Non raggiunto: il negozio è stato bloccato al passo 1, nessun checkout aperto.'
+      : 'Si controlla quando l\'utente conferma: confrontiamo l\'offerta approvata con il checkout firmato dal negozio.'}</div>`;
+  }
+  html += `</div>`;
+
+  // 3. reputazione
+  const r = k.reputation || {};
+  const rcol = {affidabile: 'text-emerald-700', attenzione: 'text-amber-700', rischioso: 'text-rose-700'}[r.status] || 'text-slate-500';
+  html += `<div class="rounded-xl border p-3">${stepHeader(3, 'Com\'è andata agli altri?')}
+    ${r.score == null ? '<div class="text-xs text-slate-500">Nessun pagamento verificato nel registro aperto.</div>' : `
+    <div class="flex items-baseline gap-3"><span class="text-2xl font-bold ${rcol}">${r.score}/100</span><span class="${rcol}">${esc(r.status)}</span>
+      <span class="ml-auto text-xs text-slate-500">${r.paid_orders} ordini verificati · ${r.disputes_upheld} contestazioni accolte</span></div>`}
+    <div class="text-xs text-slate-500 mt-1">💡 Registro aperto: contano solo pagamenti verificati e contestazioni accolte, mai recensioni. Un negozio nuovo parte da 70 e si muove con lo storico.</div></div>`;
+
+  $('kym').innerHTML = html;
+}
 
 async function refresh() {
   const s = await (await fetch('/api/state?consume_outbox=true')).json();
   s.outbox.forEach(t => bubble(t, false));
   const m = s.mandate;
-  document.getElementById('mandate').innerHTML = `
+  $('mandate').innerHTML = `
     <div>Max per ordine: <b>${eur(m.max_per_order)}</b></div>
     <div>Budget mensile: <b>${eur(s.month_spent)}</b> / ${eur(m.max_per_month)}</div>
-    <div class="w-full bg-slate-200 rounded h-2 my-1"><div class="bg-emerald-500 h-2 rounded" style="width:${Math.min(100, s.month_spent / m.max_per_month * 100)}%"></div></div>
     <div>Verifica rafforzata sopra: <b>${eur(m.step_up_above)}</b></div>
     <div>Tolleranza prezzo: <b>${m.price_tolerance_pct}%</b></div>
     <div>Negozi autorizzati: ${m.allowed_merchants.join(', ')}</div>
-    <div>Solo riordini di acquisti già fatti: <b>${m.only_reorders ? 'sì' : 'no'}</b></div>`;
-  document.getElementById('recurring').innerHTML = s.recurring.map(r =>
-    `<div class="py-1">☕ ${r.product}<br><span class="text-slate-500">${r.count} acquisti${r.every_days ? ', ogni ~' + r.every_days + ' giorni' : ''} · ultimo ${r.last}</span></div>`).join('');
-  document.getElementById('bank').innerHTML = s.bank_app.length ? s.bank_app.map(b => `
-    <div class="border-2 border-emerald-500 rounded-xl p-3">
-      <div>Richiesta di autorizzazione</div>
-      <div class="text-slate-500">${b.merchant} · ${eur(b.amount)}</div>
-      <div class="text-3xl font-mono tracking-widest text-center my-2">${b.otp}</div>
-      <div class="text-xs text-slate-400">Scrivi questo codice nella chat per autorizzare. Il codice non passa mai dalla chat.</div>
+    <div>Solo riordini: <b>${m.only_reorders ? 'sì' : 'no'}</b></div>`;
+  $('bank').innerHTML = s.bank_app.length ? s.bank_app.map(b => `
+    <div class="border-2 border-emerald-500 rounded-xl p-2">
+      <div class="text-xs text-slate-500">Autorizza ${esc(b.merchant)} · ${eur(b.amount)}</div>
+      <div class="text-3xl font-mono tracking-widest text-center my-1">${b.otp}</div>
+      <div class="text-xs text-slate-400">Scrivi il codice in chat. Il codice non passa mai dall'agente.</div>
     </div>`).join('') : 'Nessuna richiesta di verifica.';
-  document.getElementById('orders').innerHTML = s.orders.length ? s.orders.slice().reverse().map(o => `
-    <div class="py-1 border-b"><b>${o.order_id}</b> · ${o.name} x${o.quantity} · ${eur(o.total)}
-      <div class="text-xs text-slate-400">${o.initiated_by || ''}</div>
-      <button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
-      <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div>`).join('') : 'Nessun ordine.';
+  $('orders').innerHTML = s.orders.length ? s.orders.slice().reverse().map(o => `
+    <div class="py-1 border-b"><b>${o.order_id}</b> · ${esc(o.name)} x${o.quantity} · ${eur(o.total)}
+      <div><button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
+      <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div></div>`).join('') : 'Nessun ordine.';
+
   const k = await (await fetch('/api/kym-last')).json();
-  if (k.merchant_id) {
-    const dcol = {proceed: 'bg-emerald-100 text-emerald-800', ask_user: 'bg-amber-100 text-amber-800', block: 'bg-rose-200 text-rose-900'}[k.decision];
-    const dlab = {proceed: '✅ procedi', ask_user: '⚠️ chiedi all\'utente', block: '⛔ blocca'}[k.decision];
-    $('kym').innerHTML = `<div class="flex items-center mb-1"><b>${k.legal_name || k.merchant_id}</b>
-      <span class="ml-auto text-xs px-2 rounded ${dcol}">${dlab}</span></div>
-      <div class="text-xs text-slate-400 mb-1 font-mono">${k.domain || ''}</div>
-      ${k.checks.map(c => `<div class="text-xs">${c.ok ? '✅' : '❌'} <b>${c.label}</b>: ${c.detail}</div>`).join('')}`;
-  }
-  const reg = await (await fetch('/api/registry')).json();
-  const col = (st) => ({affidabile: 'text-emerald-700', consolidato: 'text-emerald-700', attenzione: 'text-amber-700',
-    rischioso: 'text-rose-700', segnalato: 'text-rose-700'}[st] || 'text-slate-500');
-  $('registry').innerHTML = reg.merchants.map(m => `<div class="flex"><span>🏪 ${m.name}</span>
-      <span class="ml-auto ${col(m.status)}">${m.score}/100 · ${m.status}</span></div>
-      <div class="text-xs text-slate-400 mb-1">${m.paid_orders} ordini verificati · ${m.disputes_upheld} contestazioni accolte</div>`).join('')
-    + reg.ibans.filter(i => i.reports > 0).map(i => `<div class="flex text-xs"><span class="font-mono">🏦 ...${i.iban.slice(-8)}</span>
-      <span class="ml-auto ${col(i.status)}">${i.reports} segnalazioni · ${i.reporting_banks.length} banche</span></div>`).join('');
-  const tr = await (await fetch('/api/transfers')).json();
-  const paused = tr.transfers.filter(t => t.status === 'pause');
-  $('contact').innerHTML = paused.map(t => `<div class="rounded-xl bg-slate-900 text-white p-3 text-xs">📱 SMS a ${t.trusted_contact.name}<br>
-    "Tua madre sta per inviare ${Math.round(t.amount)} € a un beneficiario sospetto (${t.assessment.scheme_title || 'schema anomalo'}). Puoi chiamarla?"
-    <div class="text-slate-400 mt-1">Sblocco tra ${Math.ceil(t.seconds_left / 60)} min</div></div>`).join('');
-  document.getElementById('modes').textContent = `Banca: ${s.modes.obp} · Comprensione: ${s.modes.llm}`;
+  const key = JSON.stringify(k);
+  if (key !== lastKymKey) { lastKymKey = key; renderKym(k); }
+  $('modes').textContent = `Banca: ${s.modes.obp} · Comprensione: ${s.modes.llm}`;
 
   const a = await (await fetch('/api/audit?since=' + seen)).json();
-  const integ = document.getElementById('integrity');
-  integ.textContent = a.integrity.ok ? `✔ catena integra (${a.integrity.length} eventi)` : `✘ manomesso all'evento ${a.integrity.broken_at}`;
+  const integ = $('integrity');
+  integ.textContent = a.integrity.ok ? `✔ catena integra (${a.integrity.length})` : `✘ manomesso all'evento ${a.integrity.broken_at}`;
   integ.className = 'ml-auto text-xs px-2 py-1 rounded ' + (a.integrity.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-200 text-rose-900');
-  const box = document.getElementById('audit');
+  const box = $('audit');
   a.events.forEach(ev => {
     const [icon, cls] = actorStyle[ev.actor] || ['•', 'bg-slate-100'];
     const d = document.createElement('div');
-    d.className = 'px-4 py-2 ev-new';
-    const important = /blocked|decision_block|authorised|step_up|order_confirmed/.test(ev.event);
+    d.className = 'px-3 py-1.5 ev-new';
+    const important = /blocked|block|authorised|step_up|order_confirmed|dishonest|invalid/.test(ev.event);
     d.innerHTML = `<div class="flex items-center gap-2">
-        <span class="px-2 rounded text-xs ${cls}">${icon} ${ev.actor}</span>
-        <span class="${important ? 'font-bold' : ''}">${ev.event}</span>
-        <span class="ml-auto text-xs text-slate-400 font-mono">#${ev.seq} ${ev.hash.slice(0, 8)}</span></div>
-      <pre class="text-xs text-slate-500 whitespace-pre-wrap mt-1"></pre>`;
-    d.querySelector('pre').textContent = JSON.stringify(ev.data, null, 0).slice(0, 400);
+        <span class="px-1.5 rounded ${cls}">${icon}</span>
+        <span class="${important ? 'font-bold' : ''}">${esc(ev.event)}</span>
+        <span class="ml-auto text-slate-400 font-mono">#${ev.seq} ${ev.hash.slice(0, 6)}</span></div>`;
+    d.title = JSON.stringify(ev.data, null, 1).slice(0, 600);
     box.prepend(d);
   });
   seen += a.events.length;
