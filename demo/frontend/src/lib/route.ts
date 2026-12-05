@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 /** Hash routes: no router dependency, works on any static host. */
-export const ROUTES = ["check", "platforms", "agents"] as const
+export const ROUTES = ["check", "platforms", "agents", "live"] as const
 export type Route = (typeof ROUTES)[number]
 
 function parse(hash: string): Route {

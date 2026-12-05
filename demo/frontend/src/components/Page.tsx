@@ -78,7 +78,7 @@ export function Tag({
 
 export function CodeBlock({ title, note, code }: { title: string; note?: string; code: string }) {
   return (
-    <figure className="overflow-hidden rounded-xl border bg-[oklch(0.2_0.01_260)] text-[oklch(0.93_0.01_260)]">
+    <figure className="min-w-0 overflow-hidden rounded-xl border bg-[oklch(0.2_0.01_260)] text-[oklch(0.93_0.01_260)]">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2 font-mono text-xs">
         <span>{title}</span>
         {note && <span className="text-white/55">{note}</span>}

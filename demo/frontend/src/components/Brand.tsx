@@ -26,6 +26,7 @@ const NAV: { route: Route; label: string; short: string }[] = [
   { route: "check", label: "Check a merchant", short: "Check" },
   { route: "platforms", label: "For platforms", short: "Platforms" },
   { route: "agents", label: "Agent use cases", short: "Agents" },
+  { route: "live", label: "Live console", short: "Live" },
 ]
 
 export function Header({ mock, route, onHome }: { mock: boolean; route: Route; onHome: () => void }) {

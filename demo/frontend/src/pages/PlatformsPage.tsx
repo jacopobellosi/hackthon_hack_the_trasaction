@@ -135,6 +135,21 @@ export function PlatformsPage() {
             what="One call for all the merchants the agent found. It gets a grade and plain reasons for each, and drops or flags offers before the buyer ever sees them."
           >
             <CodeBlock title="POST /v1/kym/screen" note="proposed · also an MCP tool: kym.screen_merchants" code={SCREEN} />
+            <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground">
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-trusted" aria-hidden />
+              <span>
+                <span className="font-medium text-foreground">Running in this demo today:</span>{" "}
+                <a href="/agent?url=shop.example.it" className="font-mono text-xs text-foreground underline underline-offset-4">
+                  GET /agent?url=&lt;merchant&gt;
+                </a>{" "}
+                returns the tier 1 report for one merchant, as Markdown or JSON. No key, no install. Agents find
+                it through{" "}
+                <a href="/llms.txt" className="font-mono text-xs text-foreground underline underline-offset-4">
+                  /llms.txt
+                </a>
+                .
+              </span>
+            </p>
           </Integration>
           <Integration
             n="②"
@@ -271,6 +286,13 @@ export function PlatformsPage() {
             className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             See it from the agent's side
+            <ArrowRight className="size-4" aria-hidden />
+          </a>
+          <a
+            href={hrefOf("live")}
+            className="ml-3 inline-flex items-center gap-2 rounded-full border bg-card px-5 py-2.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            Watch it run
             <ArrowRight className="size-4" aria-hidden />
           </a>
         </p>

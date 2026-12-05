@@ -16,6 +16,7 @@ import { capsOf, categoryScores, coverageOf, gradeWithCoverage, isNotApplicable,
 import type { CheckResult } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AgentsPage } from "@/pages/AgentsPage"
+import { LivePage } from "@/pages/LivePage"
 import { PlatformsPage } from "@/pages/PlatformsPage"
 
 export default function App() {
@@ -32,6 +33,7 @@ export default function App() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 pb-16">
         {route === "platforms" && <PlatformsPage />}
         {route === "agents" && <AgentsPage />}
+        {route === "live" && <LivePage />}
         {route === "check" && (
           <>
             <div className={cn("mx-auto max-w-3xl", idle ? "pt-14 sm:pt-24" : "pt-4")}>
@@ -42,7 +44,7 @@ export default function App() {
                   </h1>
                   <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground text-balance">
                     Paste an online shop's address. KYM checks who is behind it, how old the domain is, whether
-                    the IBAN belongs to the company and what the web says about it.
+                    its name imitates a known brand and what the web says about it.
                   </p>
                 </div>
               )}
