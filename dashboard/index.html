@@ -34,17 +34,17 @@
   <!-- Chat -->
   <section class="col-span-4 bg-white rounded-2xl shadow flex flex-col overflow-hidden">
     <div class="flex border-b text-sm font-semibold">
-      <button id="tab-tr" class="flex-1 px-4 py-2 bg-slate-900 text-white">🏦 Bonifico (persone e aziende)</button>
-      <button id="tab-ag" class="flex-1 px-4 py-2">🤖 Agente AI</button>
+      <button id="tab-ag" class="flex-1 px-4 py-2 bg-slate-900 text-white">🤖 Agente AI</button>
+      <button id="tab-tr" class="flex-1 px-4 py-2">🏦 Bonifico (persone e aziende)</button>
     </div>
-    <div id="pane-ag" class="hidden flex-1 flex flex-col overflow-hidden">
+    <div id="pane-ag" class="flex-1 flex flex-col overflow-hidden">
       <div id="chat" class="flex-1 overflow-y-auto p-4 space-y-2 bg-[#e5ddd5]"></div>
       <form id="form" class="p-3 border-t flex gap-2">
         <input id="msg" class="flex-1 border rounded-full px-4 py-2" placeholder="comprami il caffè come l'ultima volta" autocomplete="off">
         <button class="bg-emerald-600 text-white rounded-full px-4">Invia</button>
       </form>
     </div>
-    <div id="pane-tr" class="flex-1 overflow-y-auto p-4 text-sm space-y-2">
+    <div id="pane-tr" class="hidden flex-1 overflow-y-auto p-4 text-sm space-y-2">
       <div class="flex flex-wrap gap-1">
         <button class="pre px-2 py-1 rounded bg-slate-200" data-p="affitto">🏠 Affitto</button>
         <button class="pre px-2 py-1 rounded bg-rose-100" data-p="operatore">📞 Finto operatore banca</button>
