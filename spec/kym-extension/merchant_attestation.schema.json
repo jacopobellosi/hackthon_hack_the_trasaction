@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jacopobellosi/hackthon_hack_the_trasaction/blob/main/spec/kym-extension/merchant_attestation.schema.json",
+  "title": "CheckoutSession.merchant_attestation (ACP extension com.github.jacopobellosi.kym)",
+  "description": "Signed Know-Your-Merchant attestation issued by a third-party attester and presented by the merchant inside the ACP CheckoutSession. The agent verifies it before completing the session.",
+  "type": ["object", "null"],
+  "required": ["payload", "signature"],
+  "properties": {
+    "payload": {
+      "type": "object",
+      "required": ["type", "issued", "merchant_id", "domain", "decision", "risk", "checks"],
+      "properties": {
+        "type": {"const": "kym_attestation/v1"},
+        "issued": {"type": "string", "format": "date", "description": "Issue date. Agents SHOULD reject attestations older than their freshness window (reference: 1 day)."},
+        "issuer": {"type": "string", "description": "Identifier of the attester (PSP, bank, registry). Agents keep their own list of trusted issuers and keys."},
+        "merchant_id": {"type": "string"},
+        "domain": {"type": "string", "description": "Domain the attestation is bound to. MUST match the domain serving /.well-known/acp.json."},
+        "legal_name": {"type": "string"},
+        "decision": {"enum": ["proceed", "ask_user", "block"]},
+        "risk": {"type": "integer", "minimum": 0},
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "ok"],
+            "properties": {
+              "label": {"type": "string", "description": "e.g. vat_registry, vat_on_site, domain_age, lookalike_domain, payee_name_match, acp_key_on_domain, risky_tld, reputation"},
+              "ok": {"type": ["boolean", "null"], "description": "null = check not available"},
+              "detail": {"type": "string"},
+              "weight": {"type": "integer"}
+            }
+          }
+        },
+        "reputation": {"type": "object"}
+      }
+    },
+    "signature": {"type": "string", "contentEncoding": "base64", "description": "Ed25519 signature over the canonical JSON of payload (sorted keys, no whitespace)."}
+  }
+}

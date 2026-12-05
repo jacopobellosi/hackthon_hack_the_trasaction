@@ -21,7 +21,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -179,10 +179,29 @@ class CheckoutReq(BaseModel):
     quantity: int = 1
     buyer_agent_id: str
     mandate_id: str
+    capabilities: dict | None = None  # ACP: {"extensions": ["com.github.jacopobellosi.kym", ...]}
 
 
-@app.post("/m/{merchant_id}/checkout_sessions")
-def create_checkout(merchant_id: str, req: CheckoutReq):
+# Estensione ACP (Extensions Framework, rfc.extensions.md): nome reverse-domain per estensioni di terzi.
+KYM_EXT = "com.github.jacopobellosi.kym"
+KYM_EXT_OBJ = {
+    "name": KYM_EXT,
+    "extends": ["$.CheckoutSession.merchant_attestation"],
+    "schema": "https://github.com/jacopobellosi/hackthon_hack_the_trasaction/blob/main/spec/kym-extension/merchant_attestation.schema.json",
+    "spec": "https://github.com/jacopobellosi/hackthon_hack_the_trasaction/blob/main/spec/kym-extension/SEP.md",
+}
+idempotency: dict[str, dict] = {}
+
+
+def _minor(eur: float) -> int:
+    return int(round(eur * 100))
+
+
+@app.post("/m/{merchant_id}/checkout_sessions", status_code=201)
+def create_checkout(merchant_id: str, req: CheckoutReq,
+                    idempotency_key: str | None = Header(None, alias="Idempotency-Key")):
+    if idempotency_key and idempotency_key in idempotency:  # ACP: stessa chiave -> stessa risposta
+        return idempotency[idempotency_key]
     item = _quote(merchant_id, req.sku)
     if not item["available"]:
         raise HTTPException(409, "esaurito")
@@ -202,17 +221,37 @@ def create_checkout(merchant_id: str, req: CheckoutReq):
                "total": round(sum(li["amount"] for li in line_items), 2),
                "payee": payee, "status": "awaiting_payment",
                "mandate_id": req.mandate_id, "description": item["description"]}
-    # Estensione ACP proposta: il negozio presenta la sua attestazione KYM all'agente.
-    try:
-        import httpx
-        import os
-        kym_url = os.getenv("KYM_URL", "http://localhost:8000")
-        session["merchant_attestation"] = httpx.get(f"{kym_url}/api/kym/{merchant_id}",
-                                                    params={"attest": True}, timeout=5).json()
-    except Exception:  # noqa: BLE001
-        session["merchant_attestation"] = None
+    # Campi nella forma dello spec ACP (importi interi in centesimi, totals[], messages[], status).
+    subtotal = sum(_minor(li["amount"]) for li in line_items if li["type"] == "product")
+    fees = sum(_minor(li["amount"]) for li in line_items if li["type"] != "product")
+    session["acp"] = {
+        "status": "ready_for_payment", "currency": "eur",
+        "totals": [{"type": "subtotal", "display_text": "Subtotale", "amount": subtotal}]
+                  + ([{"type": "fee", "display_text": "Commissioni", "amount": fees}] if fees else [])
+                  + [{"type": "total", "display_text": "Totale", "amount": subtotal + fees}],
+        "messages": [],
+    }
+    # Negoziazione estensioni ACP: attiviamo KYM solo se l'agente dichiara di capirla.
+    wanted = (req.capabilities or {}).get("extensions", [])
+    session["capabilities"] = {"extensions": []}
+    if KYM_EXT in wanted:
+        session["capabilities"]["extensions"].append(KYM_EXT_OBJ)
+        try:
+            import httpx
+            import os
+            kym_url = os.getenv("KYM_URL", "http://localhost:8000")
+            session["merchant_attestation"] = httpx.get(f"{kym_url}/api/kym/{merchant_id}",
+                                                        params={"attest": True}, timeout=5).json()
+        except Exception:  # noqa: BLE001
+            session["merchant_attestation"] = None
+            session["acp"]["messages"].append({
+                "type": "warning", "code": "kym_attestation_unavailable", "content_type": "plain",
+                "content": "Attestazione KYM non disponibile al momento."})
     sessions[sid] = session
-    return signed(merchant_id, session)
+    out = signed(merchant_id, session)
+    if idempotency_key:
+        idempotency[idempotency_key] = out
+    return out
 
 
 class CompleteReq(BaseModel):

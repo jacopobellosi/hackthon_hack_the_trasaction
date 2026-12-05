@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import uuid
 
 import httpx
 from cryptography.exceptions import InvalidSignature
@@ -49,16 +50,28 @@ def get_quote(merchant_id: str, sku: str) -> dict:
     return _verify(merchant_id, r.json())
 
 
+KYM_EXT = "com.github.jacopobellosi.kym"
+ACP_HEADERS = {"API-Version": "2026-04-17"}
+
+
 def create_checkout(merchant_id: str, sku: str, quantity: int, mandate_id: str) -> dict:
-    r = httpx.post(_url(merchant_id, "/checkout_sessions"), timeout=10,
+    # ACP: Idempotency-Key obbligatoria sui POST; l'agente dichiara le estensioni che capisce.
+    headers = {**ACP_HEADERS, "Idempotency-Key": str(uuid.uuid4())}
+    r = httpx.post(_url(merchant_id, "/checkout_sessions"), timeout=10, headers=headers,
                    json={"sku": sku, "quantity": quantity, "buyer_agent_id": AGENT_ID,
-                         "mandate_id": mandate_id})
+                         "mandate_id": mandate_id, "capabilities": {"extensions": [KYM_EXT]}})
     r.raise_for_status()
     return _verify(merchant_id, r.json())
 
 
+def kym_extension_active(session: dict) -> bool:
+    """Il negozio ha attivato l'estensione KYM per questa sessione (capabilities.extensions)?"""
+    exts = (session.get("capabilities") or {}).get("extensions", [])
+    return any(e.get("name") == KYM_EXT for e in exts if isinstance(e, dict))
+
+
 def complete_checkout(merchant_id: str, session_id: str, payment_reference: str) -> dict:
     r = httpx.post(_url(merchant_id, f"/checkout_sessions/{session_id}/complete"), timeout=10,
-                   json={"payment_reference": payment_reference})
+                   headers={**ACP_HEADERS, "Idempotency-Key": str(uuid.uuid4())}, json={"payment_reference": payment_reference})
     r.raise_for_status()
     return _verify(merchant_id, r.json())

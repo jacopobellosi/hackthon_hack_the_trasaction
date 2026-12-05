@@ -13,7 +13,7 @@ Esito spiegabile: **procedi / chiedi all'utente / blocca**, con attestazione fir
 
 **Più ampio: Know Your Payee.** La domanda vera è *"chi riceve i soldi è chi dice di essere?"*. Lo stesso motore protegge l'agente che compra (scheda 🤖) e la persona che fa un bonifico (scheda 🏦: falso operatore della banca, fattura con IBAN cambiato).
 
-**Proposta di estensione ACP:** il negozio presenta la sua attestazione KYM nel checkout (`merchant_attestation`), l'agente la verifica. Fiducia reciproca: Know Your Agent + Know Your Merchant. Vedi [docs/acp-kym-extension.md](docs/acp-kym-extension.md).
+**Estensione ACP `com.github.jacopobellosi.kym`** (conforme all'Extensions Framework ufficiale di ACP): l'agente la dichiara in `capabilities.extensions`, il negozio la attiva e allega `merchant_attestation` firmata da un emittente terzo, l'agente la verifica prima di pagare. Fiducia reciproca: Know Your Agent + Know Your Merchant. Proposta in formato SEP: [spec/kym-extension/SEP.md](spec/kym-extension/SEP.md) · schema JSON: [spec/kym-extension/merchant_attestation.schema.json](spec/kym-extension/merchant_attestation.schema.json) · sintesi in italiano: [docs/acp-kym-extension.md](docs/acp-kym-extension.md).
 
 Copione demo: [docs/demo-script-kym.md](docs/demo-script-kym.md).
 
