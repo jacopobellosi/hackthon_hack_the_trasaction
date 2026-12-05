@@ -8,7 +8,9 @@ Prima di iniziare: **Reset**, tab **🏦 Bonifico** aperto.
 
 **1:05 — Il finto operatore (75s) — scena chiave.** 📞 → 4.800 € a "Conto Sicurezza Clienti". Il sistema: **pausa di 30 minuti**, spiega lo schema in italiano semplice, il nome non corrisponde all'intestatario, SMS al contatto fidato (pannello app banca). "Non blocchiamo la cliente: le diamo tempo e qualcuno che la chiami. È lì che la truffa si rompe." Mostrare *Annulla* → "Hai salvato 4.800 €".
 
-**2:20 — La fattura con IBAN cambiato (40s).** 🧾 Fornitore abituale, IBAN lituano mai visto, nome che non corrisponde → **bloccato**, anche se l'utente insiste. "Attrito proporzionato: qui il rischio è certo."
+**2:20 — L'effetto rete: registro aperto (40s).** Subito dopo l'annullamento, l'IBAN è stato segnalato al **🌐 Registro aperto**. 👵 *Stessa truffa, altra banca*: un'altra cliente, stesso IBAN → ora è **bloccato** ("segnalato in 2 banche"). "Ogni truffa fermata protegge la prossima vittima, in qualunque banca. Nel registro entrano solo negozi e conti, mai persone, e solo con un pagamento o una segnalazione verificata dietro."
+
+**3:00 — La fattura con IBAN cambiato (30s).** 🧾 Fornitore abituale, IBAN lituano mai visto, nome che non corrisponde → **bloccato**, anche se l'utente insiste. "Attrito proporzionato: qui il rischio è certo."
 
 **3:00 — Lo stesso motore per gli agenti (50s).** Tab **🤖 Agente AI**, scenario *Attacco*: l'agente legge una scheda con prompt injection e prova a pagare un altro conto → bloccato. "Che a cliccare sia una persona manipolata o un agente ingannato, è lo stesso problema."
 

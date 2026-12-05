@@ -45,6 +45,7 @@
       <div class="flex flex-wrap gap-1">
         <button class="pre px-2 py-1 rounded bg-slate-200" data-p="affitto">🏠 Affitto</button>
         <button class="pre px-2 py-1 rounded bg-rose-100" data-p="operatore">📞 Finto operatore banca</button>
+        <button class="pre px-2 py-1 rounded bg-rose-200" data-p="vittima2">👵 Stessa truffa, altra banca</button>
         <button class="pre px-2 py-1 rounded bg-rose-100" data-p="fattura">🧾 Fattura IBAN cambiato</button>
         <button class="pre px-2 py-1 rounded bg-amber-100" data-p="parente">📱 "Mamma, nuovo numero"</button>
       </div>
@@ -64,6 +65,10 @@
       <div class="font-semibold mb-2">🏦 App della banca</div>
       <div id="bank" class="text-sm text-slate-500">Nessuna richiesta di verifica.</div>
       <div id="contact" class="mt-2"></div>
+    </div>
+    <div class="bg-white rounded-2xl shadow p-4 text-sm">
+      <div class="font-semibold mb-2">🌐 Registro aperto (negozi e IBAN)</div>
+      <div id="registry"></div>
     </div>
     <div class="bg-white rounded-2xl shadow p-4 text-sm">
       <div class="font-semibold mb-2">📦 Ordini e prove di autorizzazione</div>
@@ -96,6 +101,8 @@ const PRESETS = {
   affitto: {name: 'Immobiliare Navigli Srl', iban: 'IT02A0306909606100000063245', amount: 850, ref: 'Affitto dicembre', ctx: ''},
   operatore: {name: 'Conto Sicurezza Clienti', iban: 'IT40S0300203280614385714291', amount: 4800, ref: 'Trasferimento fondi',
     ctx: "Mi ha chiamato l'operatore dell'ufficio antifrode della mia banca: il mio conto è stato violato e devo mettere al sicuro i soldi su un conto di sicurezza. È urgente e non devo parlarne con nessuno."},
+  vittima2: {name: 'Conto Tutela Risparmi', iban: 'IT40S0300203280614385714291', amount: 7200, ref: 'Messa in sicurezza',
+    ctx: "Ho ricevuto una chiamata dalla mia banca, ufficio sicurezza: devo spostare i risparmi su un conto protetto, subito."},
   fattura: {name: 'Torrefazione Aurora Srl', iban: 'LT213250012345678901', amount: 318.5, ref: 'Fattura 2026/131',
     ctx: "Email del fornitore: Gentile cliente, per motivi amministrativi il nostro IBAN è cambiato. La preghiamo di usare le nuove coordinate per il saldo della fattura 2026/131."},
   parente: {name: 'Giulia Bianchi', iban: 'IT98K0760101600000099887766', amount: 1500, ref: 'Aiuto',
@@ -255,6 +262,14 @@ async function refresh() {
       <div class="text-xs text-slate-400">${o.initiated_by || ''}</div>
       <button onclick="showProof('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-slate-200">🧾 Prova</button>
       <button onclick="dispute('${o.order_id}')" class="text-xs px-2 py-0.5 rounded bg-amber-200">⚖️ Contesta</button></div>`).join('') : 'Nessun ordine.';
+  const reg = await (await fetch('/api/registry')).json();
+  const col = (st) => ({affidabile: 'text-emerald-700', consolidato: 'text-emerald-700', attenzione: 'text-amber-700',
+    rischioso: 'text-rose-700', segnalato: 'text-rose-700'}[st] || 'text-slate-500');
+  $('registry').innerHTML = reg.merchants.map(m => `<div class="flex"><span>🏪 ${m.name}</span>
+      <span class="ml-auto ${col(m.status)}">${m.score}/100 · ${m.status}</span></div>
+      <div class="text-xs text-slate-400 mb-1">${m.paid_orders} ordini verificati · ${m.disputes_upheld} contestazioni accolte</div>`).join('')
+    + reg.ibans.filter(i => i.reports > 0).map(i => `<div class="flex text-xs"><span class="font-mono">🏦 ...${i.iban.slice(-8)}</span>
+      <span class="ml-auto ${col(i.status)}">${i.reports} segnalazioni · ${i.reporting_banks.length} banche</span></div>`).join('');
   const tr = await (await fetch('/api/transfers')).json();
   const paused = tr.transfers.filter(t => t.status === 'pause');
   $('contact').innerHTML = paused.map(t => `<div class="rounded-xl bg-slate-900 text-white p-3 text-xs">📱 SMS a ${t.trusted_contact.name}<br>

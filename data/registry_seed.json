@@ -1,0 +1,64 @@
+{
+  "_comment": "Seed sintetico del registro aperto. Ogni voce nasce solo da pagamenti reali con prova firmata (o segnalazioni di banche aderenti).",
+  "merchants": {
+    "torrefazione-aurora": {
+      "name": "Torrefazione Aurora",
+      "first_seen": "2025-03-02",
+      "paid_orders": 1843,
+      "delivered": 1829,
+      "disputes_upheld": 6,
+      "participants": 412
+    },
+    "crocchette-felici": {
+      "name": "Crocchette Felici",
+      "first_seen": "2025-09-14",
+      "paid_orders": 611,
+      "delivered": 597,
+      "disputes_upheld": 9,
+      "participants": 203
+    },
+    "super-sconti-caffe-shop": {
+      "name": "SuperSconti Caffe Shop",
+      "first_seen": "2026-11-29",
+      "paid_orders": 37,
+      "delivered": 4,
+      "disputes_upheld": 21,
+      "participants": 31
+    }
+  },
+  "ibans": {
+    "IT40S0300203280614385714291": {
+      "reports": [
+        {
+          "bank": "Banca B",
+          "date": "2026-12-04",
+          "type": "falso_operatore"
+        }
+      ],
+      "verified_payments": 0
+    },
+    "LT213250012345678901": {
+      "reports": [
+        {
+          "bank": "Banca B",
+          "date": "2026-11-30",
+          "type": "iban_cambiato"
+        },
+        {
+          "bank": "Banca D",
+          "date": "2026-12-03",
+          "type": "iban_cambiato"
+        }
+      ],
+      "verified_payments": 0
+    },
+    "IT02A0306909606100000063245": {
+      "reports": [],
+      "verified_payments": 2210
+    },
+    "IT60X0542811101000000123456": {
+      "reports": [],
+      "verified_payments": 1843
+    }
+  }
+}

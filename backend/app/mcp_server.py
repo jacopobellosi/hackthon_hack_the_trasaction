@@ -59,5 +59,12 @@ def get_authorization_proof(order_id: str) -> dict:
     return httpx.get(f"{API}/api/orders/{order_id}/proof", timeout=10).json()
 
 
+@mcp.tool()
+def get_merchant_reputation(merchant_id: str) -> dict:
+    """Reputazione di un negozio nel registro aperto, calcolata solo da pagamenti verificati.
+    Usala per scegliere dove comprare: evita negozi 'rischioso' o senza storico."""
+    return httpx.get(f"{API}/api/registry/merchants/{merchant_id}", timeout=10).json()
+
+
 if __name__ == "__main__":
     mcp.run()

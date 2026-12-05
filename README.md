@@ -1,6 +1,8 @@
 # 🛡️ Autorizzato non vuol dire voluto
 
 > Proposta di posizionamento (11:40): un solo motore per i pagamenti **autorizzati ma manipolati**, fatti da persone (finto operatore della banca, finto parente), da aziende (fattura con IBAN cambiato) o da agenti AI (prompt injection). Attrito proporzionato: ok → conferma informata → pausa 30 min + contatto fidato → blocco. La prova firmata serve a decidere chi rimborsa. Tab **🏦 Bonifico** nella dashboard, codice in `backend/app/guardian.py`.
+>
+> **🌐 Registro aperto** (`backend/app/registry.py`, API pubblica `/api/registry`, tool MCP `get_merchant_reputation`): reputazione di **negozi e IBAN** (mai di persone) costruita solo da pagamenti con prova firmata e segnalazioni di banche. Ogni truffa fermata segnala l'IBAN; gli agenti lo usano per scegliere dove comprare.
 
 # 🔁 Riordina — lo strato di fiducia per i pagamenti fatti da agenti AI
 

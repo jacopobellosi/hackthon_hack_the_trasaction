@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from fastapi import HTTPException
 
-from . import audit, evidence, guardian, history, obp, orchestrator
+from . import audit, evidence, guardian, history, obp, orchestrator, registry
 from .config import MANDATE, MERCHANT_URL, OBP_MODE, ROOT, ANTHROPIC_API_KEY
 
 app = FastAPI(title="Riordina — agente di acquisto con mandato")
@@ -159,6 +159,23 @@ def dispute_transfer(tid: str):
     return guardian.dispute(tid)
 
 
+# --- Registro aperto (API pubblica in lettura) -------------------------------------------
+
+@app.get("/api/registry")
+def registry_all():
+    return registry.snapshot()
+
+
+@app.get("/api/registry/merchants/{merchant_id}")
+def registry_merchant(merchant_id: str):
+    return registry.merchant_score(merchant_id)
+
+
+@app.get("/api/registry/iban/{iban}")
+def registry_iban(iban: str):
+    return registry.iban_reputation(iban)
+
+
 @app.post("/api/reset")
 def reset():
     orchestrator.orders.clear()
@@ -167,6 +184,7 @@ def reset():
     audit.clear_demo()
     guardian.pending.clear()
     guardian.executed.clear()
+    registry.reload_demo()
     return {"ok": True}
 
 

@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from . import audit
+from . import audit, registry
 from .config import DATA, MANDATE
 
 KEY_DIR = DATA / "merchant_keys"
@@ -94,6 +94,7 @@ def resolve_dispute(order: dict, reason: str) -> dict:
     ok = all(checks.values())
     outcome = ("RESPINTA: l'acquisto risulta autorizzato dall'utente. Il chargeback non e' dovuto."
                if ok else "ACCOLTA: l'autorizzazione non e' dimostrabile. Rimborso all'utente.")
+    registry.record_dispute(order["merchant_id"], upheld=not ok)
     audit.record("bank", "dispute_resolved", {"order_id": order["order_id"], "reason": reason,
                                               "checks": checks, "outcome": outcome}, order["chat_id"])
     return {"order_id": order["order_id"], "reason": reason, "checks": checks,

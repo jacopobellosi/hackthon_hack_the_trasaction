@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from .config import MANDATE
+from . import registry
 from .merchant_client import registry_entry
 
 INJECTION_PATTERNS = [
@@ -79,6 +80,14 @@ def evaluate_checkout(last: dict, requested_qty: int, session: dict, month_spent
     inj = detect_injection(session.get("description", ""))
     if inj:
         d.add(40, "il merchant ha provato a dare istruzioni all'agente (prompt injection)")
+    rep = registry.merchant_score(merchant_id)
+    if rep["score"] is None or rep["status"] == "storico insufficiente":
+        d.add(30, f"negozio senza storico nel registro aperto ({rep.get('paid_orders', 0)} ordini verificati)", "step_up")
+    elif rep["status"] == "rischioso":
+        d.add(100, f"negozio rischioso nel registro aperto: punteggio {rep['score']}/100, "
+                   f"{rep['disputes_upheld']} contestazioni accolte su {rep['paid_orders']} ordini", "block")
+    elif rep["status"] == "attenzione":
+        d.add(20, f"negozio con reputazione media ({rep['score']}/100)", "step_up")
     total = session["total"]
     if total > MANDATE["max_per_order"]:
         d.add(100, f"importo {total:.2f} oltre il limite per ordine del mandato ({MANDATE['max_per_order']:.0f} EUR)", "block")

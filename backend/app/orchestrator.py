@@ -8,7 +8,7 @@ import hashlib
 import json
 from datetime import date
 
-from . import audit, history, llm, obp
+from . import audit, history, llm, obp, registry
 from . import merchant_client as mc
 from .config import MANDATE
 from .policy import Decision
@@ -44,6 +44,13 @@ def _month_spent() -> float:
 
 def _eur(x: float) -> str:
     return f"{x:.2f}".replace(".", ",") + " €"
+
+
+def _rep_line(merchant_id: str) -> str:
+    r = registry.merchant_score(merchant_id)
+    if r["score"] is None:
+        return "sconosciuto"
+    return f"{r['score']}/100 ({r['status']}, {r['paid_orders']} ordini verificati)"
 
 
 def _terms_hash(terms: dict) -> str:
@@ -148,6 +155,7 @@ def _propose(chat_id: str, last: dict, qty: int, seq_from: int, initiated_by: st
         f"   {last['product']} — {last['quantity']} x {_eur(last['unit_price'])} da {mc.registry_entry(last['merchant_id'])['name']}",
         "",
         f"🛒 Proposta di oggi (prezzo verificato col negozio, firma ✅):",
+        f"   Reputazione negozio nel registro aperto: {_rep_line(last['merchant_id'])}",
         f"   {name} x{qty} — {_eur(price)} cad. — totale {_eur(total)}",
     ]
     if qd.warnings:
@@ -257,6 +265,7 @@ def _finalise(chat_id: str, conv: dict, tr_id: str) -> list[str]:
                      {k: v for k, v in order.items() if k not in ("seq_from",)}, chat_id)
     order["seq_to"] = e["seq"]
     orders.append(order)
+    registry.record_order(terms["merchant_id"], done["name"])
     _reset(chat_id)
     return [f"✅ Fatto! Ordine {done['order_id']} confermato.\n"
             f"{done['name']} x{done['quantity']} — {_eur(done['total'])}\n"

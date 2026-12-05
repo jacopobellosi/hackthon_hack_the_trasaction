@@ -16,7 +16,7 @@ import unicodedata
 import uuid
 from difflib import SequenceMatcher
 
-from . import audit, obp
+from . import audit, obp, registry
 from .config import ANTHROPIC_API_KEY, DATA, LLM_MODEL
 
 PAYEES = json.loads((DATA / "payees.json").read_text())
@@ -118,6 +118,14 @@ def assess(t: dict) -> dict:
         sig(45, f"il nome non corrisponde all'intestatario del conto (risulta: {vop['real_name']})", "critical")
     elif vop["result"] == "close_match":
         sig(15, f"nome simile ma non identico all'intestatario ({vop['real_name']})")
+    rep = registry.iban_reputation(iban)
+    if rep["status"] == "segnalato":
+        sig(70, f"IBAN segnalato da {rep['reports']} vittime in {len(rep['reporting_banks'])} banche "
+                f"(registro aperto: {', '.join(rep['schemes'])})", "critical")
+    elif rep["reports"] == 1:
+        sig(25, f"IBAN con 1 segnalazione recente nel registro aperto ({rep['reporting_banks'][0]})")
+    elif rep["status"] == "consolidato":
+        sig(-20, f"IBAN con {rep['verified_payments']} pagamenti verificati e nessuna segnalazione")
     if not iban.startswith("IT"):
         sig(10, f"conto estero ({iban[:2]})")
     if t["amount"] > 3 * prof["typical_max"]:
@@ -140,7 +148,7 @@ def assess(t: dict) -> dict:
 
     score = sum(s["points"] for s in signals)
     critical = sum(1 for s in signals if s["kind"] == "critical")
-    if same_name_other_iban and vop["result"] != "match":
+    if (same_name_other_iban and vop["result"] != "match") or (rep["reports"] >= 2 and critical >= 2):
         level = "block"
     elif score >= 90 or critical >= 2:
         level = "pause"
@@ -149,7 +157,7 @@ def assess(t: dict) -> dict:
     else:
         level = "ok"
     explanation = SCHEMES[scheme]["explain"] if scheme else None
-    return {"level": level, "score": score, "signals": signals, "scheme": scheme,
+    return {"level": level, "score": score, "signals": signals, "scheme": scheme, "iban_reputation": rep,
             "scheme_title": SCHEMES[scheme]["title"] if scheme else None,
             "explanation": explanation, "vop": vop}
 
@@ -208,6 +216,10 @@ def cancel(tid: str) -> dict:
     if t:
         t["status"] = "cancelled"
         audit.record("user", "transfer_cancelled", {"id": tid, "saved_eur": t["amount"]}, t["chat_id"])
+        if t["assessment"].get("scheme"):
+            registry.report_iban(t["iban"], "Banca demo", t["assessment"]["scheme"])
+            audit.record("bank", "iban_reported_to_open_registry",
+                         {"iban": t["iban"], "scheme": t["assessment"]["scheme"]}, t["chat_id"])
         return {**_public(t), "message": f"Bonifico annullato. Hai salvato {t['amount']:.0f} EUR."}
     return {"error": "non trovato"}
 
@@ -215,6 +227,8 @@ def cancel(tid: str) -> dict:
 def _execute(t: dict) -> dict:
     tr = obp.initiate_payment({"bank_id": "external", "account_id": t["iban"]}, t["amount"], t.get("reference", ""))
     t["status"], t["payment_reference"] = "executed", tr["id"]
+    if t["assessment"]["level"] == "ok":
+        registry.record_iban_payment(t["iban"])
     e = audit.record("bank", "transfer_executed", {"id": t["id"], "transaction_id": tr["id"], "amount": t["amount"]},
                      t["chat_id"])
     t["seq_to"] = e["seq"]
