@@ -10,47 +10,57 @@ import { ScanWarnings } from "@/components/ScanWarnings"
 import { ScorePanel } from "@/components/ScorePanel"
 import { useScan, type ScanState } from "@/hooks/useScan"
 import { MOCK_EXAMPLES } from "@/lib/mock/replay"
+import { useHashRoute } from "@/lib/route"
 import { isMockMode } from "@/lib/scan"
 import { capsOf, categoryScores, coverageOf, gradeWithCoverage, isNotApplicable, overallScore } from "@/lib/scoring"
 import type { CheckResult } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { AgentsPage } from "@/pages/AgentsPage"
+import { PlatformsPage } from "@/pages/PlatformsPage"
 
 export default function App() {
   const { state, run, reset } = useScan()
+  const route = useHashRoute()
   const mock = useMemo(() => isMockMode(), [])
   const idle = state.phase === "idle"
   const busy = state.phase === "connecting" || state.phase === "scanning"
 
   return (
     <div className="flex min-h-svh flex-col">
-      <Header mock={mock} onHome={reset} />
+      <Header mock={mock} route={route} onHome={reset} />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 pb-16">
-        <div className={cn("mx-auto max-w-3xl", idle ? "pt-14 sm:pt-24" : "pt-4")}>
-          {idle && (
-            <div className="mb-10 text-center animate-in fade-in">
-              <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-                Know your merchant <span className="text-muted-foreground">before you pay.</span>
-              </h1>
-              <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground text-balance">
-                Paste an online shop's address. KYM checks who is behind it, how old the domain is, whether
-                the IBAN belongs to the company and what the web says about it.
-              </p>
+        {route === "platforms" && <PlatformsPage />}
+        {route === "agents" && <AgentsPage />}
+        {route === "check" && (
+          <>
+            <div className={cn("mx-auto max-w-3xl", idle ? "pt-14 sm:pt-24" : "pt-4")}>
+              {idle && (
+                <div className="mb-10 text-center animate-in fade-in">
+                  <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
+                    Know your merchant <span className="text-muted-foreground">before you pay.</span>
+                  </h1>
+                  <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground text-balance">
+                    Paste an online shop's address. KYM checks who is behind it, how old the domain is, whether
+                    the IBAN belongs to the company and what the web says about it.
+                  </p>
+                </div>
+              )}
+              <ScanForm
+                busy={busy}
+                onSubmit={run}
+                serverError={state.formError}
+                examples={mock ? MOCK_EXAMPLES : []}
+              />
             </div>
-          )}
-          <ScanForm
-            busy={busy}
-            onSubmit={run}
-            serverError={state.formError}
-            examples={mock ? MOCK_EXAMPLES : []}
-          />
-        </div>
 
-        {idle && <Intro />}
-        {state.phase === "error" && (
-          <ErrorPanel message={state.error ?? "Unknown error"} onRetry={() => state.params && run(state.params)} />
+            {idle && <Intro />}
+            {state.phase === "error" && (
+              <ErrorPanel message={state.error ?? "Unknown error"} onRetry={() => state.params && run(state.params)} />
+            )}
+            {(busy || state.phase === "done") && <Report state={state} onNewScan={reset} />}
+          </>
         )}
-        {(busy || state.phase === "done") && <Report state={state} onNewScan={reset} />}
       </main>
 
       <footer className="mx-auto w-full max-w-6xl px-6 py-6 text-xs text-muted-foreground">
