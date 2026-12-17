@@ -11,17 +11,19 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from schwifty import IBAN
 from schwifty.exceptions import SchwiftyException
 from sse_starlette.sse import EventSourceResponse
 
 from app import agent
 from app.config import get_settings
+from app.core import cache as scan_cache_mod
 from app.core import registry
 from app.core.context import normalize_url
 from app.core.models import CheckMeta, ScanCreate, ScanCreated
@@ -48,6 +50,7 @@ class PendingScan:
     url: str
     iban: str | None
     created_at: float
+    fresh: bool = False
 
 
 class ScanStore:
@@ -66,12 +69,12 @@ class ScanStore:
         for sid in [s for s, p in self._scans.items() if now - p.created_at > self.ttl_s]:
             del self._scans[sid]
 
-    def create(self, url: str, iban: str | None) -> str:
+    def create(self, url: str, iban: str | None, fresh: bool = False) -> str:
         self._purge()
         while len(self._scans) >= MAX_PENDING_SCANS:  # drop the oldest
             del self._scans[next(iter(self._scans))]
         scan_id = new_scan_id()
-        self._scans[scan_id] = PendingScan(url=url, iban=iban, created_at=self.clock())
+        self._scans[scan_id] = PendingScan(url=url, iban=iban, created_at=self.clock(), fresh=fresh)
         return scan_id
 
     def take(self, scan_id: str) -> PendingScan | None:
@@ -116,6 +119,18 @@ async def _bad_request(_request: Request, exc: RequestValidationError) -> JSONRe
     )
 
 
+DEMO_SHOPS = Path(__file__).resolve().parent / "data" / "demo_shops"
+
+
+@app.get("/demo-shops/{name}", response_class=HTMLResponse, include_in_schema=False)
+async def demo_shop(name: str) -> HTMLResponse:
+    """Fictional shop pages to scan live in a demo (e.g. hidden-injection, clean)."""
+    path = DEMO_SHOPS / f"{name}.html"
+    if not name.replace("-", "").isalnum() or not path.is_file():
+        return HTMLResponse("Not found", status_code=404)
+    return HTMLResponse(path.read_text(encoding="utf-8"))
+
+
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -145,7 +160,7 @@ async def create_scan(body: ScanCreate) -> ScanCreated | JSONResponse:
             iban = IBAN(body.iban).compact
         except (SchwiftyException, ValueError):
             return _bad("The IBAN is not valid: check the country code, length and check digits.")
-    scan_id = store.create(url, iban)
+    scan_id = store.create(url, iban, fresh=body.fresh)
     log.info("scan %s created: %s (iban %s)", scan_id, url, mask_iban(iban))
     return ScanCreated(scan_id=scan_id)
 
@@ -164,7 +179,8 @@ async def scan_events(scan_id: str) -> EventSourceResponse | JSONResponse:
         # aclosing: on client disconnect the stream task is cancelled and the
         # runner's cleanup cancels every check still running.
         async with contextlib.aclosing(
-            run_scan(pending.url, pending.iban, settings=settings, scan_id=scan_id)
+            run_scan(pending.url, pending.iban, settings=settings, scan_id=scan_id,
+                     cache=scan_cache_mod.default_cache(), fresh=pending.fresh)
         ) as stream:
             async for name, payload in stream:
                 yield {"event": name, "data": json.dumps(payload, ensure_ascii=False)}

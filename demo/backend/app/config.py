@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     retry_attempts: int = 3  # tries per model / per search (1 = no retry)
     retry_backoff_s: float = 1.0  # first wait, doubled each retry, plus jitter
     retry_max_wait_s: float = 10.0  # cap for backoff and Retry-After
+    # Scan cache (app/core/cache.py): replay a recent scan, reuse old results when a check errors.
+    scan_cache_dir: str | None = ".cache/scans"  # empty = no cache
+    scan_cache_ttl_s: float = 86400.0  # replay window; 0 = never replay, fallback only
+    cache_replay_delay_s: float = 0.15  # pause between replayed check events (looks live)
+
     cors_origins: str = "http://localhost:5173"
 
     # Agent API (/agent): how long a request waits for the scan before returning a

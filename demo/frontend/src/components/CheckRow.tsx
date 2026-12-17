@@ -8,6 +8,7 @@ import type { CheckMeta, CheckResult } from "@/lib/types"
 import { GRADE_BG_SOFT, GRADE_TEXT, STATUS_LABEL, formatDuration } from "@/lib/ui"
 import { cn } from "@/lib/utils"
 
+import { BasisBadge } from "./BasisBadge"
 import { KindBadge } from "./KindBadge"
 import { StatusIcon } from "./StatusIcon"
 
@@ -44,6 +45,7 @@ export function CheckRow({ meta, check, names, open, onOpenChange }: CheckRowPro
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{meta.name}</span>
               <KindBadge kind={meta.kind} />
+              {result && <BasisBadge basis={result.basis} cachedAt={result.cached_at} />}
               {result?.cap != null && (
                 <span className="inline-flex h-5 items-center gap-1 rounded-full bg-risky/10 px-1.5 text-[11px] font-medium text-risky">
                   <ShieldAlert className="size-3" aria-hidden />

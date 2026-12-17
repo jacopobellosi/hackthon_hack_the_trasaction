@@ -17,6 +17,8 @@ export default defineConfig({
       // Agent API + discovery files (backend app/agent.py). xfwd: llms.txt links use this host.
       '/agent': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true, xfwd: true },
       '/robots.txt': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true, xfwd: true },
+      // Fictional shop pages for live demos (backend app/data/demo_shops).
+      '/demo-shops': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true },
       '/llms.txt': { target: process.env.KYM_API_TARGET ?? 'http://localhost:8000', changeOrigin: true, xfwd: true },
     },
   },

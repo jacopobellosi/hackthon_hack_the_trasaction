@@ -13,6 +13,14 @@ from app.services.llm import LLMClient
 from app.services.search import SearchClient
 
 
+@pytest.fixture(autouse=True)
+def _no_scan_cache(monkeypatch):
+    """Tests never read or write the on-disk scan cache unless they pass one explicitly."""
+    from app.core import cache
+
+    monkeypatch.setattr(cache, "default_cache", lambda: None)
+
+
 @pytest.fixture
 async def http() -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(follow_redirects=True, timeout=5) as client:

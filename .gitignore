@@ -18,3 +18,4 @@ dist/
 # Prototype runtime data
 data/audit_log.jsonl
 data/merchant_keys/
+.cache/

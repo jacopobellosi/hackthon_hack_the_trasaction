@@ -33,6 +33,7 @@ from schwifty.exceptions import SchwiftyException
 from app.config import get_settings
 from app.core.context import normalize_url
 from app.core.models import CheckMeta, CheckResult, ScanSummary, Status
+from app.core import cache as scan_cache
 from app.core.runner import mask_iban, new_scan_id, run_scan
 from app.core.scoring import compute_score
 
@@ -105,7 +106,8 @@ class AgentJob:
     async def run(self) -> None:
         try:
             async with contextlib.aclosing(
-                run_scan(self.url, self.iban, settings=get_settings(), scan_id=self.scan_id)
+                run_scan(self.url, self.iban, settings=get_settings(), scan_id=self.scan_id,
+                         cache=scan_cache.default_cache())
             ) as stream:
                 async for name, payload in stream:
                     if name == "scan.started":
