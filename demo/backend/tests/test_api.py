@@ -243,3 +243,10 @@ async def test_cors_allows_frontend_origin(client: httpx.AsyncClient) -> None:
         "Access-Control-Request-Headers": "content-type"})
     assert r.status_code == 200
     assert "POST" in r.headers["access-control-allow-methods"]
+
+
+async def test_demo_shop_pages(client: httpx.AsyncClient) -> None:
+    r = await client.get("/demo-shops/hidden-injection")
+    assert r.status_code == 200 and "Elettro Sconti" in r.text
+    assert (await client.get("/demo-shops/nope")).status_code == 404
+    assert (await client.get("/demo-shops/..%2Fmain")).status_code == 404

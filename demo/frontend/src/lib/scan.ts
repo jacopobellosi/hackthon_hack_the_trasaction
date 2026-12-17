@@ -9,6 +9,8 @@ import type { ScanCreate, ScanCreated, ScanEvent, ScanEventName } from "./types"
 export interface ScanParams {
   url: string
   iban?: string
+  /** Skip the backend's cached copy of a recent scan. */
+  fresh?: boolean
 }
 
 /**
@@ -75,8 +77,8 @@ const BACKEND_DOWN =
 
 type CreateResult = ScanCreated | { rejected: string } | { error: string }
 
-async function createScan({ url, iban }: ScanParams, signal: AbortSignal): Promise<CreateResult> {
-  const body: ScanCreate = { url, iban: iban || null }
+async function createScan({ url, iban, fresh }: ScanParams, signal: AbortSignal): Promise<CreateResult> {
+  const body: ScanCreate = { url, iban: iban || null, fresh: !!fresh }
   const res = await fetch(`${API_BASE}/api/scans`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },

@@ -29,6 +29,7 @@ import socket
 import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -36,9 +37,10 @@ import httpx
 
 from app.config import Settings, get_settings
 from app.core import registry
+from app.core.cache import CachedScan, ScanCache
 from app.core.check import Check
 from app.core.context import ScanContext, normalize_url
-from app.core.models import CheckResult, Kind, ScanStarted, ScanSummary, Status
+from app.core.models import Basis, CheckMeta, CheckResult, Kind, ScanStarted, ScanSummary, Status
 from app.core.scoring import compute_score
 from app.services.llm import LLMClient
 from app.services.retry import RetryPolicy
@@ -83,6 +85,48 @@ def _timeout_for(check: Check, settings: Settings) -> float | None:
     return settings.check_timeout_s or None
 
 
+_BASES = ("observed", "inferred", "simulated", "missing")
+
+
+def basis_for(meta: CheckMeta, result: CheckResult) -> Basis | None:
+    """Observed / inferred / simulated / missing. None for not-applicable checks.
+
+    A check can state it explicitly in ``data["basis"]``; otherwise deterministic checks
+    are observed, agentic (LLM) checks inferred, and demo-data sources simulated.
+    """
+    if result.data.get("not_applicable"):
+        return None
+    if result.status in (Status.ERROR, Status.SKIPPED) or result.score is None:
+        return "missing"
+    explicit = result.data.get("basis")
+    if explicit in _BASES:
+        return explicit
+    if result.data.get("source") == "mock" or result.data.get("simulated"):
+        return "simulated"
+    return "inferred" if meta.kind == Kind.AGENTIC else "observed"
+
+
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, UTC).isoformat(timespec="seconds")
+
+
+def _from_cache(cached: CachedScan | None, meta: CheckMeta) -> CheckResult | None:
+    """An earlier real result for this check, marked with when it was observed."""
+    raw = cached.result(meta.id) if cached else None
+    if not raw or raw.get("status") in (Status.ERROR, Status.SKIPPED):
+        return None
+    try:
+        old = CheckResult.model_validate(raw)
+    except ValueError:
+        return None
+    when = old.cached_at or _iso(cached.saved_at)  # type: ignore[union-attr]
+    return old.model_copy(update={
+        "cached_at": when,
+        "details": [f"Live check failed; showing the result observed on {when[:10]}."]
+        + [d for d in old.details if not d.startswith("Live check failed;")],
+    })
+
+
 def _error(check: Check, summary: str) -> CheckResult:
     return CheckResult(id=check.meta.id, status=Status.ERROR, score=None, summary=summary)
 
@@ -110,7 +154,9 @@ async def execute_check(check: Check, ctx: ScanContext) -> CheckResult:
         log.exception("check %s raised", check.meta.id)
         result = _error(check, f"Check failed unexpectedly ({_short(e)}).")
     duration_ms = int((time.perf_counter() - started) * 1000)
-    return result.model_copy(update={"duration_ms": duration_ms})
+    return result.model_copy(
+        update={"duration_ms": duration_ms, "basis": basis_for(check.meta, result)}
+    )
 
 
 def new_scan_id() -> str:
@@ -157,6 +203,61 @@ def build_context(
     )
 
 
+# -- replay from cache --------------------------------------------------------
+
+
+async def _replay(
+    cached: CachedScan,
+    checks: Sequence[Check],
+    scan_id: str,
+    url: str,
+    domain: str,
+    settings: Settings,
+) -> AsyncIterator[Event]:
+    """Stream a cached scan with the same events as a live one."""
+    started = time.perf_counter()
+    when = _iso(cached.saved_at)
+    ordered: list[CheckResult] = []
+    for check in checks:
+        raw = cached.result(check.meta.id)
+        yield "check.started", {"id": check.meta.id}
+        await asyncio.sleep(settings.cache_replay_delay_s)
+        try:
+            result = CheckResult.model_validate(raw) if raw else None
+        except ValueError:
+            result = None
+        if result is None:
+            result = CheckResult(
+                id=check.meta.id, status=Status.SKIPPED, score=None, basis="missing",
+                summary="Not part of the earlier scan.",
+            )
+        ordered.append(result)
+        yield "check.completed", result.model_dump(mode="json")
+    breakdown = compute_score(ordered, [c.meta for c in checks])
+    old_warnings = [w for w in cached.summary.get("warnings", []) if isinstance(w, str)]
+    summary = ScanSummary(
+        scan_id=scan_id,
+        url=url,
+        domain=domain,
+        score=breakdown.score,
+        grade=breakdown.grade,
+        category_scores=breakdown.category_scores,
+        caps_applied=breakdown.caps_applied,
+        results=ordered,
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        coverage=breakdown.coverage,
+        warnings=[
+            f"Results from the scan of {when[:16].replace('T', ' ')} UTC (cached); "
+            "run a fresh scan to update."
+        ]
+        + [w for w in old_warnings if not w.startswith("Results from the scan of")]
+        + [w for w in breakdown.warnings if w not in old_warnings],
+        cached_at=when,
+    )
+    log.info("scan %s replayed from cache (%s): score=%s", scan_id, when, summary.score)
+    yield "scan.completed", summary.model_dump(mode="json")
+
+
 # -- the scan -----------------------------------------------------------------
 
 
@@ -168,12 +269,17 @@ async def run_scan(
     checks: Sequence[Check] | None = None,
     http: httpx.AsyncClient | None = None,
     scan_id: str | None = None,
+    cache: ScanCache | None = None,
+    fresh: bool = False,
 ) -> AsyncIterator[Event]:
     """Run a full scan, yielding ``(event_name, json_ready_payload)`` tuples.
 
     ``checks`` defaults to ``registry.load_checks()``; ``http`` defaults to a new
     client owned (and closed) by the scan. Closing the generator early (client
     disconnect) cancels every running check.
+
+    With a ``cache`` (and no IBAN), a recent scan of the same URL is replayed unless
+    ``fresh``; checks that error reuse an earlier real result when one exists.
     """
     settings = settings or get_settings()
     scan_started = time.perf_counter()
@@ -205,6 +311,14 @@ async def run_scan(
         checks=[c.meta for c in checks],
     ).model_dump(mode="json")
 
+    cache = cache if iban is None else None
+    cached = cache.load(url) if cache else None
+    if cache and not fresh and cache.fresh(cached):
+        assert cached is not None
+        async for event in _replay(cached, checks, scan_id, url, domain, settings):
+            yield event
+        return
+
     owns_http = http is None
     client = http or _new_http(settings)
     ctx = build_context(url, domain, iban, settings, client)
@@ -217,6 +331,7 @@ async def run_scan(
         done: set[str] = set()
         ordered: list[CheckResult] = []
         warnings: list[str] = []
+        reused: list[str] = []
 
         while pending or running:
             ready = [c for c in pending if _deps_ready(c, done, known)]
@@ -232,6 +347,11 @@ async def run_scan(
             for task in sorted(finished, key=lambda t: running[t].meta.id):
                 check = running.pop(task)
                 result = task.result()
+                if result.status == Status.ERROR and (old := _from_cache(cached, check.meta)):
+                    log.info("scan %s: %s failed live, reusing result from %s", scan_id,
+                             check.meta.id, old.cached_at)
+                    result = old.model_copy(update={"duration_ms": result.duration_ms})
+                    reused.append(check.meta.name)
                 ctx.results[check.meta.id] = result
                 done.add(check.meta.id)
                 ordered.append(result)
@@ -252,6 +372,11 @@ async def run_scan(
                 "were skipped. The score relies on domain, registry and blacklist checks only."
             )
 
+        if reused:
+            warnings.append(
+                f"{len(reused)} check(s) failed live and show an earlier result instead: "
+                f"{', '.join(reused)}."
+            )
         breakdown = compute_score(ordered, [c.meta for c in checks])
         summary = ScanSummary(
             scan_id=scan_id,
@@ -268,7 +393,10 @@ async def run_scan(
         )
         log.info("scan %s completed: score=%s grade=%s coverage=%.0f%% in %d ms", scan_id,
                  summary.score, summary.grade, summary.coverage * 100, summary.duration_ms)
-        yield "scan.completed", summary.model_dump(mode="json")
+        payload = summary.model_dump(mode="json")
+        if cache:
+            cache.save(url, payload)
+        yield "scan.completed", payload
     finally:
         tasks = list(running)
         if prefetch is not None:

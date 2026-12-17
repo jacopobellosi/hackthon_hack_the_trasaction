@@ -25,6 +25,9 @@ export interface Evidence {
   url: string | null
 }
 
+/** Where a result comes from: read from a source, judged by an LLM, demo data, or no data. */
+export type Basis = "observed" | "inferred" | "simulated" | "missing"
+
 export interface CheckResult {
   id: string
   status: Status
@@ -37,6 +40,10 @@ export interface CheckResult {
   /** Set only for critical findings: the overall score cannot exceed it. */
   cap: number | null
   duration_ms: number
+  /** Set by the backend runner; null for not-applicable checks. */
+  basis?: Basis | null
+  /** ISO time: the live check failed and this earlier result is shown instead. */
+  cached_at?: string | null
 }
 
 export interface CapApplied {
@@ -62,6 +69,8 @@ export interface ScanSummary {
   duration_ms: number
   /** Scored weight / weight of applicable checks (not_applicable skips excluded), 0–1. */
   coverage: number
+  /** ISO time of the original scan when this report was replayed from the cache. */
+  cached_at?: string | null
 }
 
 export interface ScanStarted {
@@ -78,6 +87,8 @@ export interface ScanStarted {
 export interface ScanCreate {
   url: string
   iban?: string | null
+  /** Ignore a recent cached scan of the same URL. */
+  fresh?: boolean
 }
 
 /** POST /api/scans → 201. */

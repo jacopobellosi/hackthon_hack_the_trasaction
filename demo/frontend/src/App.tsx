@@ -60,7 +60,11 @@ export default function App() {
             {state.phase === "error" && (
               <ErrorPanel message={state.error ?? "Unknown error"} onRetry={() => state.params && run(state.params)} />
             )}
-            {(busy || state.phase === "done") && <Report state={state} onNewScan={reset} />}
+            {(busy || state.phase === "done") && <Report
+                state={state}
+                onNewScan={reset}
+                onFresh={state.params ? () => run({ ...state.params!, fresh: true }) : undefined}
+              />}
           </>
         )}
       </main>
@@ -73,7 +77,15 @@ export default function App() {
   )
 }
 
-function Report({ state, onNewScan }: { state: ScanState; onNewScan: () => void }) {
+function Report({
+  state,
+  onNewScan,
+  onFresh,
+}: {
+  state: ScanState
+  onNewScan: () => void
+  onFresh?: () => void
+}) {
   const metas = useMemo(() => state.started?.checks ?? [], [state.started])
   const metaMap = useMemo(() => new Map(metas.map((m) => [m.id, m])), [metas])
   const names = useMemo(() => new Map(metas.map((m) => [m.id, m.name])), [metas])
@@ -114,7 +126,7 @@ function Report({ state, onNewScan }: { state: ScanState; onNewScan: () => void 
             durationMs={s?.duration_ms ?? null}
             onNewScan={onNewScan}
           />
-          <ScanWarnings warnings={s?.warnings ?? []} />
+          <ScanWarnings warnings={s?.warnings ?? []} onFresh={s?.cached_at ? onFresh : undefined} />
         </aside>
         {metas.length > 0 ? (
           <CheckList metas={metas} checks={state.checks} categoryScores={cats} />

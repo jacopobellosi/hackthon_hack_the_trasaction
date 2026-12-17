@@ -407,3 +407,81 @@ async def test_context_clients_get_retry_policy_and_llm_timeout() -> None:
     assert ctx.llm._retry.attempts == 5 and ctx.llm._retry.backoff_s == 0.5
     assert ctx.llm._timeout == 42
     assert ctx.search._retry.attempts == 5
+
+
+# -- evidence basis -----------------------------------------------------------
+
+
+async def test_basis_labels() -> None:
+    checks = [
+        make_check("det", score=90),
+        make_check("llm", score=70, kind=Kind.AGENTIC),
+        make_check("err", raises=RuntimeError("boom")),
+        make_check("skip", score=None, status=Status.SKIPPED),
+    ]
+    done = completed(await collect("shop.example.it", checks=checks))
+    assert done["det"]["basis"] == "observed"
+    assert done["llm"]["basis"] == "inferred"
+    assert done["err"]["basis"] == "missing"
+    assert done["skip"]["basis"] == "missing"
+
+
+def test_basis_simulated_and_not_applicable() -> None:
+    meta = CheckMeta(id="p", name="P", description="", category=Category.PAYMENTS,
+                     kind=Kind.DETERMINISTIC)
+    mock = CheckResult(id="p", status=Status.PASS, score=90, summary="", data={"source": "mock"})
+    na = CheckResult(id="p", status=Status.SKIPPED, score=None, summary="",
+                     data={"not_applicable": True})
+    assert runner.basis_for(meta, mock) == "simulated"
+    assert runner.basis_for(meta, na) is None
+
+
+# -- cache: replay and fallback -----------------------------------------------
+
+
+async def test_cache_replays_recent_scan(tmp_path) -> None:
+    from app.core.cache import ScanCache
+
+    cache = ScanCache(tmp_path, ttl_s=3600)
+    settings = fast_settings(cache_replay_delay_s=0)
+    first = await collect("shop.example.it", checks=[make_check("a", score=60)],
+                          cache=cache, settings=settings)
+    assert first[-1][1]["cached_at"] is None
+    # Same URL again: the live check would now score 100, but the cache wins.
+    second = await collect("shop.example.it", checks=[make_check("a", score=100)],
+                           cache=cache, settings=settings)
+    assert names(second) == ["scan.started", "check.started", "check.completed", "scan.completed"]
+    summary = second[-1][1]
+    assert summary["cached_at"] and summary["score"] == 60
+    assert summary["warnings"][0].startswith("Results from the scan of")
+    # fresh=True ignores the cache.
+    third = await collect("shop.example.it", checks=[make_check("a", score=100)],
+                          cache=cache, settings=settings, fresh=True)
+    assert third[-1][1]["score"] == 100 and third[-1][1]["cached_at"] is None
+
+
+async def test_cache_fallback_when_live_check_errors(tmp_path) -> None:
+    from app.core.cache import ScanCache
+
+    cache = ScanCache(tmp_path, ttl_s=0)  # never replay, fallback only
+    await collect("shop.example.it", checks=[make_check("a", score=55), make_check("b")],
+                  cache=cache)
+    events = await collect(
+        "shop.example.it",
+        checks=[make_check("a", raises=RuntimeError("429 quota")), make_check("b", score=90)],
+        cache=cache,
+    )
+    done = completed(events)
+    assert done["a"]["status"] == "pass" and done["a"]["score"] == 55
+    assert done["a"]["cached_at"] and done["a"]["details"][0].startswith("Live check failed")
+    assert done["b"]["score"] == 90 and done["b"]["cached_at"] is None
+    assert any("failed live" in w for w in events[-1][1]["warnings"])
+
+
+async def test_cache_never_used_with_iban(tmp_path) -> None:
+    from app.core.cache import ScanCache
+
+    cache = ScanCache(tmp_path, ttl_s=3600)
+    await collect("shop.example.it", "IT60X0542811101000000123456",
+                  checks=[make_check("a")], cache=cache)
+    assert list(tmp_path.iterdir()) == []
