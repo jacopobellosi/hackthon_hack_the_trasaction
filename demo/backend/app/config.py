@@ -12,7 +12,9 @@ class Settings(BaseSettings):
 
     # LLM (OpenRouter, free models). Comma-separated list = fallback order on 429/5xx.
     openrouter_api_key: str | None = None
-    openrouter_models: str = "google/gemini-3.8-flash,google/gemini-3.5-flash-lite,google/gemini-3.1-flash-lite,nvidia/nemotron-3.5-super-vl:free"
+    openrouter_models: str = (
+        "nvidia/nemotron-3.5-super-vl:free,z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free"
+    )
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
 
     # Web search for agentic checks

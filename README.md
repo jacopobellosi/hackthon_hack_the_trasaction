@@ -34,7 +34,7 @@
 
 **AI agents are starting to shop and pay for us. Every agent-payment protocol checks the buyer's side. Nobody checks the merchant. KYM does.**
 
-Paste a shop's address and KYM runs 14 checks, deterministic and agentic, streams each result as it lands and grades the merchant from 0 to 100: <img src="https://img.shields.io/badge/-trusted-1e9e5a" alt="trusted" valign="middle"> <img src="https://img.shields.io/badge/-caution-e08a1e" alt="caution" valign="middle"> <img src="https://img.shields.io/badge/-risky-d1403a" alt="risky" valign="middle">
+Paste a shop's address and KYM runs 15 checks, deterministic and agentic, streams each result as it lands and grades the merchant from 0 to 100: <img src="https://img.shields.io/badge/-trusted-1e9e5a" alt="trusted" valign="middle"> <img src="https://img.shields.io/badge/-caution-e08a1e" alt="caution" valign="middle"> <img src="https://img.shields.io/badge/-risky-d1403a" alt="risky" valign="middle">
 
 Built at **Hack the Transaction** in Milan on 5 December 2026. Sandbox and test data only.
 
@@ -90,7 +90,7 @@ KYB verifies who a merchant is on day one. KYM watches what it does afterwards, 
 
 | Page | What it shows |
 |---|---|
-| **Check a merchant** · `/` | Paste a shop URL and watch 14 live checks build the score |
+| **Check a merchant** · `/` | Paste a shop URL and watch 15 live checks build the score |
 | **For platforms** · `/#/platforms` | How a payment provider runs KYM: tiers, integration points, contracts |
 | **Agent use cases** · `/#/agents` | Five purchases with the agent's answer and every flag explained (fictional) |
 | **Live console** · `/#/live` | A provider console evaluating agent payments one by one (simulated) |
@@ -117,7 +117,19 @@ cd demo/frontend && pnpm install && pnpm dev
 
 Open <http://localhost:5173>, or <http://localhost:5173/?mock=1> to replay scans without the backend. On Windows PowerShell use `python -m uv` and `npx.cmd pnpm`.
 
-Every key in `.env` is optional: a check without its key reports *skipped*. Use **test or sandbox credentials only**.
+Every key in `.env` is optional: a check without its key reports *skipped*. Use **test or sandbox credentials only**, and never commit `.env` (it is gitignored).
+
+| Variable | Enables | Free key |
+|---|---|---|
+| `OPENROUTER_API_KEY` | The agentic checks (reputation, site audit, return policy, marketplace, prices). Models in `OPENROUTER_MODELS` are tried in order; the default list uses OpenRouter's free models | [openrouter.ai](https://openrouter.ai/keys) |
+| `TAVILY_API_KEY` | Web search for the agentic checks | [tavily.com](https://tavily.com) |
+| `GOOGLE_SAFE_BROWSING_KEY` | Google Safe Browsing blocklist | Google Cloud console |
+| `URLHAUS_AUTH_KEY` | URLhaus malware blocklist | [auth.abuse.ch](https://auth.abuse.ch) |
+| `OBP_USERNAME`, `OBP_PASSWORD`, `OBP_CONSUMER_KEY` | Verification of Payee on the Open Bank Project sandbox; without them a local demo bank answers, labelled *simulated* | [Open Bank Project sandbox](https://apisandbox.openbankproject.com) |
+
+Without any key the scan still runs the deterministic checks (domain age, lookalikes, VAT on VIES, HTTPS, hidden instructions for agents and more).
+
+Run the backend tests with `cd demo/backend && uv run pytest`.
 
 ## ⚠️ Limits
 
